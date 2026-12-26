@@ -369,5 +369,72 @@ console.log('Storage migration tests passed.');
   console.log('Phase B mock tests passed.');
 })();
 
+// --- Phase C: clear local mirror, GM-only writes, restore mirror ---
+(function () {
+  const local = new Map();
+  const gm = new Map();
+  global.localStorage = {
+    getItem: k => (local.has(k) ? local.get(k) : null),
+    setItem: (k, v) => local.set(k, String(v)),
+    removeItem: k => local.delete(k)
+  };
+  global.GM_setValue = (k, v) => gm.set(k, String(v));
+  global.GM_getValue = (k, d) => (gm.has(k) ? gm.get(k) : d);
+  global.GM_deleteValue = k => gm.delete(k);
+  global.GM_listValues = () => Array.from(gm.keys());
+  delete require.cache[require.resolve('../jable-favourites-plus.user.js')];
+  const s = require('../jable-favourites-plus.user.js');
+
+  local.set('jfp_dataset_v1', JSON.stringify({ items: bigItems, total: 2241, complete: true }));
+  local.set('jfp_ratings_v1', JSON.stringify({ 'synth-1': 5 }));
+  local.set('jfp_cols', '4');
+
+  // cannot finish Phase C before Phase B
+  assert.strictEqual(s.finishPhaseC().ok, false);
+  assert.strictEqual(s.enableDualWrite().ok, true);
+  assert.strictEqual(s.finishPhaseC().ok, false); // still reading local
+  assert.strictEqual(s.switchReadToGM().ok, true);
+
+  const done = s.finishPhaseC();
+  assert.strictEqual(done.ok, true);
+  assert.strictEqual(done.items, 2241);
+  assert.ok(done.freedBytes > 200000);
+  // local data keys cleared, state key kept, GM intact
+  assert.strictEqual(local.has('jfp_dataset_v1'), false);
+  assert.strictEqual(local.has('jfp_ratings_v1'), false);
+  assert.strictEqual(local.has('jfp_cols'), false);
+  assert.strictEqual(local.has('jfp_storage_state_v1'), true);
+  assert.strictEqual(JSON.parse(gm.get('jfp_dataset_v1')).items.length, 2241);
+  const state = JSON.parse(gm.get('jfp_storage_state_v1'));
+  assert.strictEqual(state.phase, 'dual'); // v1.26 rollback still reads GM
+  assert.strictEqual(state.readSource, 'gm');
+  assert.strictEqual(state.localMirror, false);
+  assert.strictEqual(s.readFromGM(), true);
+
+  // writes now GM-only, local stays clean
+  assert.strictEqual(s.saveJSON('jfp_ratings_v1', { 'synth-1': 5, 'synth-2': 3 }), true);
+  assert.strictEqual(local.has('jfp_ratings_v1'), false);
+  assert.deepStrictEqual(JSON.parse(gm.get('jfp_ratings_v1')), { 'synth-1': 5, 'synth-2': 3 });
+  assert.deepStrictEqual(s.loadJSON('jfp_ratings_v1', {}), { 'synth-1': 5, 'synth-2': 3 });
+  s.setRaw('jfp_cols', '5');
+  assert.strictEqual(local.has('jfp_cols'), false);
+  assert.strictEqual(s.getRaw('jfp_cols'), '5');
+
+  // idempotent
+  assert.strictEqual(s.finishPhaseC().ok, true);
+
+  // restore mirror from GM
+  const restored = s.restoreLocalMirror();
+  assert.strictEqual(restored.ok, true);
+  assert.strictEqual(local.get('jfp_ratings_v1'), gm.get('jfp_ratings_v1'));
+  assert.strictEqual(local.get('jfp_cols'), '5');
+  assert.strictEqual(JSON.parse(local.get('jfp_storage_state_v1')).localMirror, true);
+  // mirror writes resume
+  s.saveJSON('jfp_ratings_v1', { 'synth-1': 1 });
+  assert.strictEqual(local.get('jfp_ratings_v1'), gm.get('jfp_ratings_v1'));
+
+  console.log('Phase C mock tests passed.');
+})();
+
 // toast timers from mock tests would otherwise hold the process ~4s
 process.exit(0);
