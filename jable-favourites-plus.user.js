@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.21.1
+// @version      1.22.0
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -20,6 +20,8 @@
 
 (function () {
   'use strict';
+  var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
+    GM_info.script.version) || '1.22.0';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -824,6 +826,7 @@
       await idbBackupHandle('put', handle);
       var state = getBackupState();
       state.autoEnabled = true;
+      state.fileName = handle.name || 'jable-favourites-backup.json';
       saveBackupState(state);
       await writeAutoBackup();
       return true;
@@ -850,7 +853,12 @@
           toast('已自動備份收藏資料（' + getItems().length + ' 部）');
           return;
         }
-      } catch (e) { /* fall through to reminder */ }
+      } catch (e) {
+        if (!state.remindEnabled) {
+          toast('自動備份寫入失敗，請到工具→備份設定重新授權或切換路徑');
+          return;
+        }
+      }
     }
     if (!state.remindEnabled || Date.now() < (state.snoozeUntil || 0)) return;
     backupReminderShown = true;
@@ -892,17 +900,19 @@
     var state = getBackupState();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>備份設定</h2><p>目前收藏 ' + getItems().length + ' 部；' +
+    modal.innerHTML = '<h2>備份設定</h2><p style="color:#8b8b93">Jable Favourites Plus v' + SCRIPT_VERSION + '</p><p>目前收藏 ' + getItems().length + ' 部；' +
       (state.lastAt
         ? '上次備份 ' + new Date(state.lastAt).toLocaleString() +
           (isBackupDirty() ? '（之後有變更，尚未備份）' : '（已是最新）')
         : '尚無備份紀錄') +
-      '<br>自動備份：' + (state.autoEnabled ? '已啟用' : '未啟用') +
+      '<br>自動備份：' + (state.autoEnabled
+        ? '已啟用（' + escapeHtml(state.fileName || '自動下載到下載資料夾') + '）'
+        : '未啟用') +
       '；變更提醒：' + (state.remindEnabled ? '開啟' : '關閉') + '</p>' +
       '<div class="jfp-row">' +
       '<button class="jfp-btn primary jfp-bs-now">立即匯出 JSON</button>' +
       '<button class="jfp-btn jfp-bs-auto">' +
-      (state.autoEnabled ? '更換自動備份檔案' : '啟用自動備份') + '</button>' +
+      (state.autoEnabled ? '切換備份路徑' : '啟用自動備份（選路徑）') + '</button>' +
       (state.autoEnabled
         ? '<button class="jfp-btn danger jfp-bs-off">停用自動備份</button>' : '') +
       '<button class="jfp-btn jfp-bs-remind">' +
@@ -3751,7 +3761,9 @@
     var overlay = el('div', 'jfp-overlay');
     overlay.innerHTML =
       '<div class="jfp-ov-head"><div class="jfp-head-inner">' +
-      '<div class="jfp-title-row"><h2>我的收藏</h2><div class="jfp-meta"></div></div>' +
+      '<div class="jfp-title-row"><h2>我的收藏</h2>' +
+      '<span style="color:#8b8b93;font-size:12px">Jable Favourites Plus v' +
+      SCRIPT_VERSION + '</span><div class="jfp-meta"></div></div>' +
       '<div class="jfp-controls">' +
       '<input type="search" class="jfp-q" placeholder="在收藏內搜尋番號或標題…">' +
       '<select class="jfp-rating-filter">' +
@@ -4467,7 +4479,8 @@
     injectStyles();
     if (document.querySelector('.jfp-toolbar')) return;
     var bar = el('div', 'jfp-toolbar');
-    bar.innerHTML = '<span class="jfp-brand">收藏增強</span><span class="jfp-count"></span>';
+    bar.innerHTML = '<span class="jfp-brand">收藏增強 v' + SCRIPT_VERSION +
+      '</span><span class="jfp-count"></span>';
     bar.appendChild(scanButton('掃描全部收藏並匯出', 'primary', startScanFlow));
     bar.appendChild(scanButton('開啟新介面', 'accent', openOverlay));
     bar.appendChild(scanButton('同步新收藏', '', function () {
@@ -4598,6 +4611,7 @@
       localStorage.removeItem('jfp_models_v1');
       localStorage.removeItem('jfp_sync_last_at');
       localStorage.removeItem('jfp_overlay_state_v1');
+          localStorage.removeItem('jfp_backup_state_v1');
       localStorage.removeItem('jfp_previews_v1');
       jsonCache = {};
       modelNameCache = null;
