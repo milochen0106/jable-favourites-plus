@@ -7,12 +7,16 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.24.1
-// @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
+// @version      1.25.0
+// @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存在瀏覽器 localStorage，並可雙寫一份到 Tampermonkey 儲存（GM_setValue）作為遷移過渡；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
 // @run-at       document-idle
 // @grant        GM_xmlhttpRequest
+// @grant        GM_setValue
+// @grant        GM_getValue
+// @grant        GM_deleteValue
+// @grant        GM_listValues
 // @grant        unsafeWindow
 // @connect      assets-cdn.jable.tv
 // @connect      assets.jable.tv
@@ -21,7 +25,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.24.1';
+    GM_info.script.version) || '1.25.0';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -679,6 +683,71 @@
     return m ? m[1] + '/' + m[2] + '_preview.mp4' : u;
   }
 
+
+  // 儲存遷移（Phase A 雙寫）純函式：鍵清單、位元組數、雜湊、兩邊比對。
+  // 讀取仍以 localStorage 為準，GM 儲存只是鏡像；比對不一致一律視為未遷移。
+  var STORAGE_STATE_KEY = 'jfp_storage_state_v1';
+  var STORAGE_DATA_KEYS = [
+    KEYS.dataset, KEYS.ratings, KEYS.queue, KEYS.folders, KEYS.meta,
+    KEYS.scanCheckpoint, 'jfp_backup_state_v1', 'jfp_models_v1',
+    'jfp_previews_v1', 'jfp_sync_last_at', 'jfp_overlay_state_v1', 'jfp_cols',
+    'jfp_auto_repair_1224', 'jfp_auto_repair_161'
+  ];
+  function utf8ByteLength(str) {
+    var bytes = 0;
+    var text = String(str || '');
+    for (var i = 0; i < text.length; i++) {
+      var code = text.charCodeAt(i);
+      if (code < 0x80) bytes += 1;
+      else if (code < 0x800) bytes += 2;
+      else if (code >= 0xd800 && code <= 0xdbff &&
+               i + 1 < text.length &&
+               text.charCodeAt(i + 1) >= 0xdc00 &&
+               text.charCodeAt(i + 1) <= 0xdfff) { bytes += 4; i++; }
+      else bytes += 3;
+    }
+    return bytes;
+  }
+  function hashRawString(str) {
+    var hash = 0x811c9dc5;
+    var text = String(str || '');
+    for (var i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return ('0000000' + hash.toString(16)).slice(-8);
+  }
+  // localMap/gmMap: {key: rawString|null}。ok=true 僅當每鍵兩邊完全相同
+  // （含兩邊都沒有）；任一不一致都回報，不做部分成功判定。
+  function compareStorageMaps(keys, localMap, gmMap) {
+    var rows = [];
+    var summary = { ok: true, matched: 0, bothAbsent: 0, mismatched: 0,
+      totalLocalBytes: 0, totalGmBytes: 0 };
+    (keys || []).forEach(function (key) {
+      var localRaw = localMap && localMap[key] != null ? String(localMap[key]) : null;
+      var gmRaw = gmMap && gmMap[key] != null ? String(gmMap[key]) : null;
+      var status;
+      if (localRaw === null && gmRaw === null) status = 'both-absent';
+      else if (localRaw !== null && gmRaw === null) status = 'local-only';
+      else if (localRaw === null && gmRaw !== null) status = 'gm-only';
+      else status = localRaw === gmRaw ? 'match' : 'mismatch';
+      var row = {
+        key: key, status: status,
+        localBytes: localRaw === null ? 0 : utf8ByteLength(localRaw),
+        gmBytes: gmRaw === null ? 0 : utf8ByteLength(gmRaw),
+        localHash: localRaw === null ? null : hashRawString(localRaw),
+        gmHash: gmRaw === null ? null : hashRawString(gmRaw)
+      };
+      rows.push(row);
+      summary.totalLocalBytes += row.localBytes;
+      summary.totalGmBytes += row.gmBytes;
+      if (status === 'match') summary.matched++;
+      else if (status === 'both-absent') summary.bothAbsent++;
+      else { summary.mismatched++; summary.ok = false; }
+    });
+    return { rows: rows, summary: summary };
+  }
+
   // 供 Node 合成測試用；瀏覽器環境 module 不存在，不影響運作
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
@@ -693,15 +762,74 @@
       computeActressAudit: computeActressAudit, isSuspiciousActressId: isSuspiciousActressId,
       validateImportData: validateImportData, parseMeta: parseMeta, extractModelName: extractModelName,
       mergeImportedMeta: mergeImportedMeta, sanitizeImportedItems: sanitizeImportedItems,
-      scopeKeyOf: scopeKeyOf
+      scopeKeyOf: scopeKeyOf,
+      STORAGE_DATA_KEYS: STORAGE_DATA_KEYS,
+      STORAGE_STATE_KEY: STORAGE_STATE_KEY,
+      utf8ByteLength: utf8ByteLength, hashRawString: hashRawString,
+      compareStorageMaps: compareStorageMaps,
+      // 以下供 Node 以 mock 環境測雙寫邏輯；瀏覽器無 module，不影響運作
+      gmStorageAvailable: gmStorageAvailable, dualWriteEnabled: dualWriteEnabled,
+      loadJSON: loadJSON, saveJSON: saveJSON, setRaw: setRaw, removeRaw: removeRaw,
+      copyLocalToGMAndVerify: copyLocalToGMAndVerify,
+      enableDualWrite: enableDualWrite, storageSnapshot: storageSnapshot,
+      hideDropdownTips: hideDropdownTips
     };
   }
   if (typeof document === 'undefined') return; // 非瀏覽器環境只匯出純函式
 
   /* ============================================================
-   * localStorage 讀寫（全部資料只留在本機）
+   * 本機儲存（Phase A 雙寫過渡，v1.25.0）
+   * 讀取仍以 localStorage 為唯一真相來源，行為與舊版相同；
+   * 使用者確認遷移（先匯出 JSON 備份）後，每次寫入同步鏡像一份
+   * 到 Tampermonkey 儲存（GM_setValue，站方腳本讀不到、容量大得多）。
+   * 鏡像寫入失敗不影響 localStorage 資料，只提示一次。
+   * 回滾：裝回舊版即可，localStorage 資料完整未動。
+   * 無 GM 儲存的環境（例如 Greasemonkey 4）自動退回純 localStorage。
    * ============================================================ */
   var jsonCache = {}; // {key:{raw,value}}：raw 未變就不重複 JSON.parse 大物件
+  function gmStorageAvailable() {
+    return typeof GM_setValue === 'function' &&
+      typeof GM_getValue === 'function' &&
+      typeof GM_deleteValue === 'function';
+  }
+  function getStorageState() {
+    return loadJSON(STORAGE_STATE_KEY, {}) || {};
+  }
+  function dualWriteEnabled() {
+    return gmStorageAvailable() && getStorageState().phase === 'dual';
+  }
+  function mirrorToGM(key, raw) {
+    if (!dualWriteEnabled()) return true;
+    try {
+      if (raw === null || raw === undefined) GM_deleteValue(key);
+      else GM_setValue(key, raw);
+      return true;
+    } catch (e) {
+      if (!mirrorToGM._warned) {
+        mirrorToGM._warned = true;
+        setTimeout(function () {
+          toast('GM 儲存鏡像寫入失敗，localStorage 資料仍完整。請到工具→儲存診斷查看。');
+        }, 0);
+      }
+      return false;
+    }
+  }
+  function getRawLocal(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  // 小型非 JSON 鍵也走同一層，確保雙寫不漏鍵。回傳 localStorage 是否寫入成功。
+  function setRaw(key, raw) {
+    var ok = true;
+    try { localStorage.setItem(key, raw); } catch (e) { ok = false; }
+    delete jsonCache[key];
+    mirrorToGM(key, raw);
+    return ok;
+  }
+  function removeRaw(key) {
+    try { localStorage.removeItem(key); } catch (e) {}
+    delete jsonCache[key];
+    mirrorToGM(key, null);
+  }
   function loadJSON(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -714,12 +842,15 @@
     } catch (e) { return fallback; }
   }
   function saveJSON(key, value) {
+    var raw;
+    try { raw = JSON.stringify(value); } catch (e) { return false; }
     try {
-      var raw = JSON.stringify(value);
       localStorage.setItem(key, raw);
       jsonCache[key] = { raw: raw, value: value };
-      return true;
     } catch (e) {
+      // localStorage 寫不進去時仍嘗試鏡像到 GM 保存一份，但讀取路徑
+      // 還在 localStorage，所以照舊回報失敗並警告，不假裝存好了。
+      mirrorToGM(key, raw);
       if (typeof document !== 'undefined' && !saveJSON._quotaWarned) {
         saveJSON._quotaWarned = true;
         setTimeout(function () {
@@ -728,6 +859,216 @@
       }
       return false;
     }
+    mirrorToGM(key, raw);
+    return true;
+  }
+  function storageSnapshot() {
+    var localMap = {};
+    var gmMap = {};
+    STORAGE_DATA_KEYS.concat([STORAGE_STATE_KEY]).forEach(function (key) {
+      localMap[key] = getRawLocal(key);
+      if (gmStorageAvailable()) {
+        try {
+          var v = GM_getValue(key, null);
+          gmMap[key] = v === undefined || v === null ? null : String(v);
+        } catch (e) { gmMap[key] = null; }
+      } else gmMap[key] = null;
+    });
+    return { localMap: localMap, gmMap: gmMap };
+  }
+  // 把 localStorage 全部資料鍵複製到 GM 並逐鍵讀回比對（內容完全相同才算過）。
+  // 不更動 localStorage；比對失敗不啟用雙寫，GM 裡的半成品不會被讀取。
+  function copyLocalToGMAndVerify() {
+    if (!gmStorageAvailable()) return { ok: false, reason: 'gm-unavailable' };
+    try {
+      STORAGE_DATA_KEYS.forEach(function (key) {
+        var raw = getRawLocal(key);
+        if (raw === null) GM_deleteValue(key);
+        else GM_setValue(key, raw);
+      });
+    } catch (e) {
+      return { ok: false, reason: 'gm-write-failed', error: e };
+    }
+    var snap = storageSnapshot();
+    var compared = compareStorageMaps(STORAGE_DATA_KEYS, snap.localMap, snap.gmMap);
+    return {
+      ok: compared.summary.ok, rows: compared.rows, summary: compared.summary,
+      items: getItems().length,
+      ratings: Object.keys(getRatings()).length
+    };
+  }
+  function writeStorageState(state) {
+    var raw = JSON.stringify(state);
+    try { localStorage.setItem(STORAGE_STATE_KEY, raw); } catch (e) {}
+    delete jsonCache[STORAGE_STATE_KEY];
+    if (gmStorageAvailable()) {
+      try { GM_setValue(STORAGE_STATE_KEY, raw); } catch (e) {}
+    }
+  }
+  // 啟用雙寫：複製＋驗證全過才寫入 phase=dual，否則維持舊行為。
+  function enableDualWrite() {
+    var result = copyLocalToGMAndVerify();
+    if (!result.ok) return result;
+    var now = new Date().toISOString();
+    writeStorageState({
+      phase: 'dual', migratedAt: now, verifiedAt: now,
+      version: SCRIPT_VERSION, items: result.items, ratings: result.ratings
+    });
+    result.migratedAt = now;
+    return result;
+  }
+  function storageDiagnosticText() {
+    var state = getStorageState();
+    var snap = storageSnapshot();
+    var compared = compareStorageMaps(
+      STORAGE_DATA_KEYS.concat([STORAGE_STATE_KEY]), snap.localMap, snap.gmMap);
+    var statusText = {
+      'match': '一致', 'both-absent': '兩邊皆無', 'local-only': '僅 localStorage',
+      'gm-only': '僅 GM', 'mismatch': '不一致'
+    };
+    var lines = [
+      '儲存階段：' + (state.phase === 'dual'
+        ? '雙寫中（讀 localStorage，鏡像 GM）'
+        : '尚未遷移（僅 localStorage）'),
+      'GM 儲存：' + (gmStorageAvailable() ? '可用' : '不可用（退回 localStorage）'),
+      '收藏 ' + getItems().length + ' 部 · 評級 ' +
+        Object.keys(getRatings()).length + ' 筆',
+      'localStorage 合計 ' + compared.summary.totalLocalBytes.toLocaleString() +
+        ' bytes · GM 合計 ' + compared.summary.totalGmBytes.toLocaleString() + ' bytes',
+      ''
+    ];
+    compared.rows.forEach(function (row) {
+      lines.push(row.key + '：' + statusText[row.status] +
+        '（local ' + row.localBytes.toLocaleString() + ' / GM ' +
+        row.gmBytes.toLocaleString() + ' bytes' +
+        (row.localHash ? '，#' + row.localHash : '') + '）');
+    });
+    if (gmStorageAvailable() && typeof GM_listValues === 'function') {
+      try {
+        var known = {};
+        STORAGE_DATA_KEYS.concat([STORAGE_STATE_KEY]).forEach(function (k) { known[k] = true; });
+        var extra = GM_listValues().filter(function (k) {
+          return /^jfp_/.test(k) && !known[k];
+        });
+        if (extra.length) lines.push('GM 另有未登記鍵 ' + extra.length + ' 個：' + extra.join('、'));
+      } catch (e) {}
+    }
+    return lines.join('\n');
+  }
+  function storageDiagnosticModal() {
+    injectStyles();
+    var back = el('div', 'jfp-modal-back');
+    var modal = el('div', 'jfp-modal');
+    modal.innerHTML = '<h2>儲存診斷</h2>' +
+      '<p style="color:#8b8b93">Jable Favourites Plus v' + SCRIPT_VERSION + '</p>' +
+      '<div class="jfp-diag" style="display:block;max-height:320px"></div>' +
+      '<div class="jfp-row"></div>';
+    modal.querySelector('.jfp-diag').textContent = storageDiagnosticText();
+    var row = modal.querySelector('.jfp-row');
+    var state = getStorageState();
+    if (gmStorageAvailable() && state.phase !== 'dual') {
+      var startBtn = el('button', 'jfp-btn primary', '開始雙寫遷移');
+      startBtn.addEventListener('click', function () {
+        back.remove();
+        storageMigrationModal();
+      });
+      row.appendChild(startBtn);
+    }
+    if (gmStorageAvailable() && state.phase === 'dual') {
+      var reBtn = el('button', 'jfp-btn primary', '重新複製並驗證');
+      reBtn.addEventListener('click', function () {
+        var result = enableDualWrite();
+        modal.querySelector('.jfp-diag').textContent = storageDiagnosticText();
+        toast(result.ok
+          ? '驗證通過：' + result.summary.matched + ' 個鍵兩邊一致'
+          : '驗證未通過，localStorage 資料未更動');
+      });
+      row.appendChild(reBtn);
+    }
+    var exportBtn = el('button', 'jfp-btn', '立即匯出 JSON 備份');
+    exportBtn.addEventListener('click', function () { exportAll('json'); });
+    row.appendChild(exportBtn);
+    var closeBtn = el('button', 'jfp-btn', '關閉');
+    closeBtn.addEventListener('click', function () { back.remove(); });
+    row.appendChild(closeBtn);
+    back.appendChild(modal);
+    document.body.appendChild(back);
+  }
+  // 遷移確認：先匯出 JSON 備份，使用者確認備份存好後才複製到 GM。
+  // 全程不刪、不改 localStorage；複製驗證失敗就維持舊行為。
+  function storageMigrationModal() {
+    injectStyles();
+    var back = el('div', 'jfp-modal-back');
+    var modal = el('div', 'jfp-modal');
+    modal.innerHTML = '<h2>儲存雙寫遷移（第一階段）</h2>' +
+      '<p>目前 ' + getItems().length + ' 部收藏與評級、資料夾、分類資料存在 ' +
+      'localStorage（約 5MB 上限，站方腳本也讀得到）。這一階段只把資料' +
+      '<b>複製一份</b>到 Tampermonkey 儲存並逐鍵驗證，之後每次寫入兩邊同步；' +
+      '讀取仍用 localStorage，行為不變，裝回舊版即可回滾，不會遺失資料。</p>' +
+      '<p>開始前請先匯出 JSON 備份並確認檔案已存好。</p>' +
+      '<div class="jfp-row">' +
+      '<button class="jfp-btn primary jfp-mig-export">1. 匯出 JSON 備份</button>' +
+      '<button class="jfp-btn jfp-mig-start" disabled>2. 備份已存好，開始複製並驗證</button>' +
+      '<button class="jfp-btn jfp-mig-later">稍後再說</button></div>' +
+      '<div class="jfp-diag" style="display:none;margin-top:12px"></div>';
+    back.appendChild(modal);
+    document.body.appendChild(back);
+    var startBtn = modal.querySelector('.jfp-mig-start');
+    modal.querySelector('.jfp-mig-export').addEventListener('click', function () {
+      exportAll('json');
+      startBtn.disabled = false;
+      startBtn.classList.add('primary');
+    });
+    modal.querySelector('.jfp-mig-later').addEventListener('click', function () {
+      var state = getStorageState();
+      state.phase = 'pending';
+      state.snoozeUntil = Date.now() + 24 * 60 * 60 * 1000;
+      try {
+        localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(state));
+        delete jsonCache[STORAGE_STATE_KEY];
+      } catch (e) {}
+      back.remove();
+      toast('已延後儲存遷移，可隨時從工具→儲存診斷開始');
+    });
+    startBtn.addEventListener('click', function () {
+      startBtn.disabled = true;
+      startBtn.textContent = '複製並驗證中…';
+      var result = enableDualWrite();
+      var diag = modal.querySelector('.jfp-diag');
+      diag.style.display = 'block';
+      if (result.ok) {
+        diag.textContent = '驗證通過：' + result.summary.matched + ' 個鍵兩邊完全一致，' +
+          result.summary.bothAbsent + ' 個鍵兩邊皆無；合計 ' +
+          result.summary.totalGmBytes.toLocaleString() + ' bytes 已複製到 GM 儲存。' +
+          '收藏 ' + result.items + ' 部、評級 ' + result.ratings + ' 筆。' +
+          '之後寫入會雙寫，讀取仍以 localStorage 為準。';
+        startBtn.textContent = '雙寫已啟用';
+        modal.querySelector('.jfp-mig-later').textContent = '關閉';
+      } else {
+        diag.textContent = '驗證未通過（' + (result.reason || '兩邊不一致') +
+          '），已維持僅 localStorage，資料未更動。請先確認 JSON 備份，' +
+          '再到工具→儲存診斷查看各鍵狀態。';
+        startBtn.disabled = false;
+        startBtn.textContent = '2. 備份已存好，開始複製並驗證';
+      }
+    });
+  }
+  function maybePromptStorageMigration() {
+    if (!gmStorageAvailable()) return;
+    var state = getStorageState();
+    if (state.phase === 'dual') return;
+    var hasData = STORAGE_DATA_KEYS.some(function (key) {
+      return getRawLocal(key) !== null;
+    });
+    if (!hasData) { enableDualWrite(); return; } // 全新安裝直接雙寫，無資料風險
+    if (state.snoozeUntil && Date.now() < state.snoozeUntil) return;
+    setTimeout(function prompt() {
+      if (document.querySelector('.jfp-modal-back')) {
+        setTimeout(prompt, 5000);
+        return;
+      }
+      storageMigrationModal();
+    }, 1800);
   }
   function getDataset() { return loadJSON(KEYS.dataset, null); }
   function getItems() {
@@ -1840,7 +2181,15 @@
   }
 
 
+  // 說明浮層掛在 body 上，列被重建/選單被關閉時 mouseleave 不會觸發，
+  // 必須在每個關閉路徑主動清掉，否則浮層會永久殘留在畫面上。
+  function hideDropdownTips() {
+    document.querySelectorAll('.jfp-dd-tip').forEach(function (tip) {
+      tip.remove();
+    });
+  }
   function closeAllDropdowns(except) {
+    hideDropdownTips();
     document.querySelectorAll('.jfp-dd-panel').forEach(function (panel) {
       if (panel !== except) panel.style.display = 'none';
     });
@@ -1862,6 +2211,7 @@
       return String(opt.textContent || '').replace(/\s*▾\s*$/, '').trim();
     }
     function rebuild() {
+      hideDropdownTips();
       panel.innerHTML = '';
       Array.prototype.forEach.call(select.options, function (opt) {
         var row = el('button', 'jfp-dd-row' +
@@ -1870,6 +2220,7 @@
         row.type = 'button';
         if (opt.title) {
           row.addEventListener('mouseenter', function () {
+            hideDropdownTips();
             var tip = el('div', 'jfp-dd-tip', opt.title);
             document.body.appendChild(tip);
             var r = row.getBoundingClientRect();
@@ -1883,6 +2234,7 @@
           });
         }
         row.addEventListener('click', function () {
+          hideDropdownTips();
           panel.style.display = 'none';
           select.value = opt.value;
           select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1917,6 +2269,9 @@
       closeAllDropdowns();
     }
   });
+  // 捲動/縮放後浮層位置就對不上列了，直接清掉
+  document.addEventListener('scroll', hideDropdownTips, true);
+  window.addEventListener('resize', hideDropdownTips);
 
   var BUTTON_TIPS = {
     '掃描全部收藏並匯出': '逐頁掃描全部收藏存到本機，完成後可匯出',
@@ -2105,7 +2460,7 @@
       var ok;
       if (complete) {
         ok = saveJSON(KEYS.dataset, payload);
-        if (ok) localStorage.removeItem(KEYS.scanCheckpoint);
+        if (ok) removeRaw(KEYS.scanCheckpoint);
       } else {
         // 掃描中只寫暫存，取消/失敗不覆蓋既有完整清單
         ok = saveJSON(KEYS.scanCheckpoint, payload);
@@ -2246,7 +2601,7 @@
       var ok;
       if (complete) {
         ok = saveJSON(KEYS.dataset, payload);
-        if (ok) localStorage.removeItem(KEYS.scanCheckpoint);
+        if (ok) removeRaw(KEYS.scanCheckpoint);
       } else {
         // 掃描中只寫暫存，取消/失敗不覆蓋既有完整清單
         ok = saveJSON(KEYS.scanCheckpoint, payload);
@@ -2394,7 +2749,7 @@
   var syncRunning = false;
   async function syncNewFavourites(onDone, force) {
     var ds = getDataset();
-    var lastSyncAt = parseInt(localStorage.getItem('jfp_sync_last_at') || '0', 10) || 0;
+    var lastSyncAt = parseInt(getRawLocal('jfp_sync_last_at') || '0', 10) || 0;
     if (!ds || !Array.isArray(ds.items) || !ds.items.length) {
       if (onDone) {
         onDone(0, force ? { message: '尚無本機清單，請先「掃描全部收藏並匯出」' } : null);
@@ -2406,7 +2761,7 @@
       return;
     }
     syncRunning = true;
-    try { localStorage.setItem('jfp_sync_last_at', String(Date.now())); } catch (e) {}
+    setRaw('jfp_sync_last_at', String(Date.now()));
     var known = {};
     ds.items.forEach(function (it) { known[it.slug] = true; });
     var fresh = [];
@@ -2643,7 +2998,7 @@
   function saveOverlayState(scrollTop) {
     try {
       var ov = document.querySelector('.jfp-overlay');
-      localStorage.setItem('jfp_overlay_state_v1', JSON.stringify({
+      setRaw('jfp_overlay_state_v1', JSON.stringify({
         query: overlayState.query, ratingFilter: overlayState.ratingFilter,
         durFilter: overlayState.durFilter, folderFilter: overlayState.folderFilter,
         actressFilter: overlayState.actressFilter, tagFilters: overlayState.tagFilters,
@@ -2655,7 +3010,7 @@
   }
   function restoreOverlayState() {
     try {
-      var saved = JSON.parse(localStorage.getItem('jfp_overlay_state_v1') || 'null');
+      var saved = JSON.parse(getRawLocal('jfp_overlay_state_v1') || 'null');
       if (!saved || typeof saved !== 'object') return null;
       ['query', 'ratingFilter', 'durFilter', 'folderFilter', 'actressFilter', 'sort']
         .forEach(function (k) { if (typeof saved[k] === 'string') overlayState[k] = saved[k]; });
@@ -4159,6 +4514,7 @@
       '<option value="verify">驗證解析（3部）</option>' +
       '<option value="unfav">檢查取消收藏</option>' +
       '<option value="backup">備份設定</option>' +
+      '<option value="storage">儲存診斷</option>' +
       '</select>' +
       '<span class="jfp-spacer"></span>' +
       '<select class="jfp-io-menu" title="匯入／匯出">' +
@@ -4594,7 +4950,7 @@
       overlayState.durFilter = ev.target.value; resetAndRender();
     });
     var colsSelect = overlay.querySelector('.jfp-cols');
-    colsSelect.value = localStorage.getItem('jfp_cols') || '4';
+    colsSelect.value = getRawLocal('jfp_cols') || '4';
     function applyCols() {
       if (window.innerWidth > 860) {
         grid.style.gridTemplateColumns = 'repeat(' + colsSelect.value + ',1fr)';
@@ -4603,7 +4959,7 @@
       }
     }
     colsSelect.addEventListener('change', function () {
-      localStorage.setItem('jfp_cols', colsSelect.value);
+      setRaw('jfp_cols', colsSelect.value);
       applyCols();
     });
     applyCols();
@@ -4653,6 +5009,7 @@
       else if (v === 'verify') verifyParse3();
       else if (v === 'unfav') checkUnfavourited(done);
       else if (v === 'backup') backupSettingsModal();
+      else if (v === 'storage') storageDiagnosticModal();
     });
     overlay.querySelector('.jfp-mode').addEventListener('change', function (ev) {
       overlayState.mode = ev.target.value;
@@ -4958,26 +5315,19 @@
       var ratingCount = Object.keys(getRatings()).length;
       if (!confirm('第一次確認：將清除本機資料（收藏快取 ' + itemCount +
         ' 部、喜愛等級 ' + ratingCount + ' 筆、資料夾、女優/標籤資料、隨機佇列）。\n' +
-        '站方收藏不受影響；未匯出的喜愛等級與手動歸類將無法復原。')) return;
+        'localStorage 與 GM 鏡像兩邊都會清除。站方收藏不受影響；未匯出的喜愛等級與手動歸類將無法復原。')) return;
       var typed = prompt('第二次確認：這是不可復原的操作。\n請輸入「清除」兩個字後按確定，才會真的刪除。');
       if (typed !== '清除') {
         toast('已取消清除，本機資料未更動。');
         return;
       }
-      localStorage.removeItem(KEYS.dataset);
-      localStorage.removeItem(KEYS.ratings);
-      localStorage.removeItem(KEYS.queue);
-      localStorage.removeItem(KEYS.folders);
-      localStorage.removeItem(KEYS.meta);
-      localStorage.removeItem('jfp_models_v1');
-      localStorage.removeItem('jfp_sync_last_at');
-      localStorage.removeItem('jfp_overlay_state_v1');
-          localStorage.removeItem('jfp_backup_state_v1');
-          localStorage.removeItem(KEYS.scanCheckpoint);
-          localStorage.removeItem('jfp_cols');
-          localStorage.removeItem('jfp_auto_repair_1224');
-          localStorage.removeItem('jfp_auto_repair_161');
-      localStorage.removeItem('jfp_previews_v1');
+      // localStorage 與 GM 鏡像兩邊一起清，否則鏡像會把資料留下來
+      STORAGE_DATA_KEYS.concat([STORAGE_STATE_KEY]).forEach(function (key) {
+        try { localStorage.removeItem(key); } catch (e) {}
+        if (gmStorageAvailable()) {
+          try { GM_deleteValue(key); } catch (e) {}
+        }
+      });
       jsonCache = {};
       modelNameCache = null;
       refreshToolbar();
@@ -4995,11 +5345,13 @@
     [
       ['診斷計數', '', diagCounts],
       ['偵測預覽格式', '', diagPreview],
+      ['儲存診斷', '', storageDiagnosticModal],
       ['清除本機資料', 'danger', clearLocalData]
     ].forEach(function (entry) {
       var row = el('button', 'jfp-dd-row' + (entry[1] ? ' ' + entry[1] : ''), entry[0]);
       row.type = 'button';
       row.addEventListener('click', function () {
+        hideDropdownTips();
         morePanel.style.display = 'none';
         entry[2]();
       });
@@ -5010,6 +5362,7 @@
     bar.appendChild(moreWrap);
     document.body.appendChild(bar);
     refreshToolbar();
+    maybePromptStorageMigration();
     // 從原站卡片學真實預覽網址存快取（載入時掃一次，hover 注入時再補抓該卡）
     function learnPreviews() {
       collectCurrentPage().forEach(function (it) {
@@ -5040,8 +5393,8 @@
       });
     }, 1000);
     var existing = getItems();
-    if (countsStale(existing) && !localStorage.getItem('jfp_auto_repair_1224')) {
-      localStorage.setItem('jfp_auto_repair_1224', '1');
+    if (countsStale(existing) && !getRawLocal('jfp_auto_repair_1224')) {
+      setRaw('jfp_auto_repair_1224', '1');
       setTimeout(function () {
         var ui = openScanModal();
         ui.status.textContent = '偵測到舊版錯誤計數（觀看數幾乎全小於 1,000），自動重新掃描修復中…';

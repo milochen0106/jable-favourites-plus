@@ -141,3 +141,151 @@ assert.ok(m.validateImportData({ items: [{ slug: 'a-1', thumb: '=cmd|calc' }] })
 assert.strictEqual(
   m.scopeKeyOf([{ slug: 'a' }, { slug: 'b' }]),
   m.scopeKeyOf([{ slug: 'b' }, { slug: 'a' }]));
+
+// storage migration Phase A: key inventory, byte length, hash, map comparison
+assert.strictEqual(m.STORAGE_DATA_KEYS.length, 14);
+assert.ok(m.STORAGE_DATA_KEYS.indexOf('jfp_dataset_v1') !== -1);
+assert.ok(m.STORAGE_DATA_KEYS.indexOf('jfp_ratings_v1') !== -1);
+assert.strictEqual(new Set(m.STORAGE_DATA_KEYS).size, 14);
+assert.strictEqual(m.utf8ByteLength('abc'), 3);
+assert.strictEqual(m.utf8ByteLength('收藏'), 6);
+assert.strictEqual(m.utf8ByteLength('🐰'), 4);
+assert.strictEqual(m.hashRawString('same'), m.hashRawString('same'));
+assert.notStrictEqual(m.hashRawString('same'), m.hashRawString('diff'));
+
+const cmpOk = m.compareStorageMaps(
+  ['a', 'b', 'c'],
+  { a: '{"x":1}', b: null, c: '收藏' },
+  { a: '{"x":1}', b: null, c: '收藏' });
+assert.strictEqual(cmpOk.summary.ok, true);
+assert.strictEqual(cmpOk.summary.matched, 2);
+assert.strictEqual(cmpOk.summary.bothAbsent, 1);
+assert.strictEqual(cmpOk.summary.totalLocalBytes, cmpOk.summary.totalGmBytes);
+
+const cmpBad = m.compareStorageMaps(
+  ['a', 'b', 'c', 'd'],
+  { a: '1', b: '2', c: null, d: 'x' },
+  { a: '1', b: null, c: '3', d: 'y' });
+assert.strictEqual(cmpBad.summary.ok, false);
+assert.strictEqual(cmpBad.summary.mismatched, 3);
+assert.deepStrictEqual(
+  cmpBad.rows.map(r => r.status),
+  ['match', 'local-only', 'gm-only', 'mismatch']);
+
+// synthetic 2,241-item dataset: copy-compare must match byte-for-byte
+const bigItems = Array.from({ length: 2241 }, (_, i) => ({
+  slug: 'synth-' + i, code: 'SYN-' + i, title: '合成標題 ' + i,
+  url: 'https://jable.tv/videos/synth-' + i + '/'
+}));
+const bigRaw = JSON.stringify({ items: bigItems, total: 2241, complete: true });
+const cmpBig = m.compareStorageMaps(
+  ['jfp_dataset_v1'], { jfp_dataset_v1: bigRaw }, { jfp_dataset_v1: bigRaw });
+assert.strictEqual(cmpBig.summary.ok, true);
+assert.ok(cmpBig.summary.totalLocalBytes > 200000);
+const cmpBigBad = m.compareStorageMaps(
+  ['jfp_dataset_v1'],
+  { jfp_dataset_v1: bigRaw },
+  { jfp_dataset_v1: bigRaw.slice(0, -2) + '9}' });
+assert.strictEqual(cmpBigBad.summary.ok, false);
+
+console.log('Storage migration tests passed.');
+
+// --- dual-write logic with mocked localStorage / GM storage / document ---
+(function () {
+  const local = new Map();
+  const gm = new Map();
+  global.localStorage = {
+    getItem: k => (local.has(k) ? local.get(k) : null),
+    setItem: (k, v) => local.set(k, String(v)),
+    removeItem: k => local.delete(k)
+  };
+  global.GM_setValue = (k, v) => gm.set(k, String(v));
+  global.GM_getValue = (k, d) => (gm.has(k) ? gm.get(k) : d);
+  global.GM_deleteValue = k => gm.delete(k);
+  global.GM_listValues = () => Array.from(gm.keys());
+  const tips = [];
+  global.document = {
+    addEventListener: () => {},
+    querySelectorAll: sel => (sel === '.jfp-dd-tip' ? tips.slice() : []),
+    querySelector: () => null,
+    getElementById: () => null,
+    createElement: () => ({
+      style: {}, classList: { add: () => {} }, appendChild: () => {},
+      querySelector: () => null, setAttribute: () => {},
+      addEventListener: () => {}, remove: () => {}
+    }),
+    body: { appendChild: () => {}, style: {} }
+  };
+  global.window = { addEventListener: () => {}, innerWidth: 1280 };
+  global.location = { pathname: '/', href: '' };
+  delete require.cache[require.resolve('../jable-favourites-plus.user.js')];
+  const s = require('../jable-favourites-plus.user.js');
+
+  // seed existing user data (2241 items) in localStorage only
+  const dataset = { items: bigItems, total: 2241, complete: true };
+  local.set('jfp_dataset_v1', JSON.stringify(dataset));
+  local.set('jfp_ratings_v1', JSON.stringify({ 'synth-1': 5, 'synth-2': 4 }));
+  local.set('jfp_cols', '4');
+  gm.set('jfp_dataset_v1', 'stale-garbage');
+  gm.set('jfp_queue_v1', 'stale-queue'); // local absent -> must be deleted
+
+  assert.strictEqual(s.gmStorageAvailable(), true);
+  assert.strictEqual(s.dualWriteEnabled(), false);
+
+  // before migration: writes stay local-only
+  assert.strictEqual(s.saveJSON('jfp_ratings_v1', { 'synth-1': 5 }), true);
+  assert.strictEqual(gm.has('jfp_ratings_v1'), false);
+
+  // migration copy + verify
+  const result = s.enableDualWrite();
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.items, 2241);
+  assert.strictEqual(result.ratings, 1);
+  assert.strictEqual(gm.get('jfp_dataset_v1'), local.get('jfp_dataset_v1'));
+  assert.strictEqual(gm.has('jfp_queue_v1'), false);
+  assert.strictEqual(s.dualWriteEnabled(), true);
+
+  // after migration: JSON and raw writes mirror, removals mirror
+  s.saveJSON('jfp_ratings_v1', { 'synth-1': 5, 'synth-9': 3 });
+  assert.strictEqual(gm.get('jfp_ratings_v1'), local.get('jfp_ratings_v1'));
+  s.setRaw('jfp_cols', '5');
+  assert.strictEqual(gm.get('jfp_cols'), '5');
+  s.setRaw('jfp_sync_last_at', '123');
+  s.removeRaw('jfp_sync_last_at');
+  assert.strictEqual(local.has('jfp_sync_last_at'), false);
+  assert.strictEqual(gm.has('jfp_sync_last_at'), false);
+  // reads still come from localStorage even if GM is tampered with
+  gm.set('jfp_ratings_v1', '{"tampered":1}');
+  assert.deepStrictEqual(s.loadJSON('jfp_ratings_v1', {}), { 'synth-1': 5, 'synth-9': 3 });
+
+  // tooltip cleanup removes every orphaned tip
+  let removed = 0;
+  tips.push({ remove: () => removed++ }, { remove: () => removed++ });
+  s.hideDropdownTips();
+  assert.strictEqual(removed, 2);
+
+  console.log('Dual-write mock tests passed.');
+})();
+
+// GM write failure: migration must abort, localStorage untouched, no dual phase
+(function () {
+  const local = new Map([['jfp_dataset_v1', '{"items":[1]}']]);
+  global.localStorage = {
+    getItem: k => (local.has(k) ? local.get(k) : null),
+    setItem: (k, v) => local.set(k, String(v)),
+    removeItem: k => local.delete(k)
+  };
+  global.GM_setValue = () => { throw new Error('gm down'); };
+  global.GM_getValue = (k, d) => d;
+  global.GM_deleteValue = () => {};
+  delete require.cache[require.resolve('../jable-favourites-plus.user.js')];
+  const s = require('../jable-favourites-plus.user.js');
+  const result = s.enableDualWrite();
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(s.dualWriteEnabled(), false);
+  assert.strictEqual(local.get('jfp_dataset_v1'), '{"items":[1]}');
+  assert.strictEqual(local.has('jfp_storage_state_v1'), false);
+  // normal saves still work local-only
+  assert.strictEqual(s.saveJSON('jfp_ratings_v1', { a: 5 }), true);
+  console.log('GM failure abort tests passed.');
+})();
