@@ -2,6 +2,9 @@
 
 本專案所有重要變更都記錄在此，格式依 Keep a Changelog 精神，版本號依 Semantic Versioning。
 
+## 1.21.1
+- 修正自動備份啟用按鈕無反應：改用頁面 window 的 File System Access，失敗時顯示原因並提供自動下載模式。
+
 ## 1.21.0
 - 備份提醒與自動備份：新收藏/資料變更未備份時提醒，可指定檔案自動寫入 JSON 備份。
 

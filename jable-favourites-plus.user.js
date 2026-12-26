@@ -7,12 +7,13 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.21.0
+// @version      1.21.1
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
 // @run-at       document-idle
 // @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
 // @connect      assets-cdn.jable.tv
 // @connect      assets.jable.tv
 // ==/UserScript==
@@ -768,9 +769,12 @@
     return buildJSON(getItems(), getRatings(),
       { folders: getFolders(), meta: getMeta() });
   }
+  function pageWindow() {
+    return (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
+  }
   function idbBackupHandle(mode, handle) {
     return new Promise(function (resolve, reject) {
-      var req = indexedDB.open('jfp-backup', 1);
+      var req = pageWindow().indexedDB.open('jfp-backup', 1);
       req.onupgradeneeded = function () {
         req.result.createObjectStore('handles');
       };
@@ -787,7 +791,7 @@
   }
   async function writeAutoBackup() {
     var text = backupJsonText();
-    if (window.showSaveFilePicker && window.indexedDB) {
+    if (pageWindow().showSaveFilePicker && pageWindow().indexedDB) {
       var handle = await idbBackupHandle('get');
       if (!handle) return false;
       var perm = await handle.queryPermission({ mode: 'readwrite' });
@@ -805,7 +809,7 @@
     return true;
   }
   async function chooseAutoBackupFile() {
-    if (!window.showSaveFilePicker) {
+    if (!pageWindow().showSaveFilePicker) {
       alert('此瀏覽器不支援指定備份檔案，自動備份會改為下載 JSON 到下載資料夾。');
       var st = getBackupState();
       st.autoEnabled = true;
@@ -813,7 +817,7 @@
       return true;
     }
     try {
-      var handle = await window.showSaveFilePicker({
+      var handle = await pageWindow().showSaveFilePicker({
         suggestedName: 'jable-favourites-backup.json',
         types: [{ description: 'JSON 備份', accept: { 'application/json': ['.json'] } }]
       });
@@ -824,7 +828,16 @@
       await writeAutoBackup();
       return true;
     } catch (e) {
-      return false; // 使用者取消選檔
+      if (e && e.name === 'AbortError') return false; // 使用者取消選檔
+      var reason = (e && (e.name + ': ' + e.message)) || String(e);
+      if (confirm('指定備份檔案失敗（' + reason + '）。\n\n改用自動下載模式嗎？之後有新收藏會自動下載 JSON 到下載資料夾。')) {
+        var st = getBackupState();
+        st.autoEnabled = true;
+        saveBackupState(st);
+        try { await writeAutoBackup(); } catch (e2) { /* 下載模式不應失敗 */ }
+        return true;
+      }
+      return false;
     }
   }
   var backupReminderShown = false;

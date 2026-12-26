@@ -1,7 +1,7 @@
 # Jable Favourites Plus
 
 [![CI](https://github.com/milochen0106/jable-favourites-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/milochen0106/jable-favourites-plus/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.21.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.21.1-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 替 Jable 會員收藏補上站方沒有的整理功能：**全量掃描、女優／標籤分類與稽核、搜尋篩選、五星評級、資料夾、多人共演篩選、隨機播放、hover 預覽、多格式匯出**。
