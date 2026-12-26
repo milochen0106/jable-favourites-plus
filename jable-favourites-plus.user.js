@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.28.1
+// @version      1.28.2
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -25,7 +25,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.28.1';
+    GM_info.script.version) || '1.28.2';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -144,6 +144,7 @@
           slug: it.slug, code: it.code, title: it.title, url: it.url,
           thumb: it.thumb || null,
           duration: it.duration || null,
+          durationSec: it.durationSec || durationToSeconds(it.duration),
           views: it.views === undefined ? null : it.views,
           hearts: it.hearts === undefined ? null : it.hearts,
           rating: ratings[it.slug] || null,
@@ -584,6 +585,8 @@
         thumb: (typeof it.thumb === 'string' &&
           /^https:\/\/(assets-cdn|assets)\.jable\.tv\//.test(it.thumb))
           ? it.thumb : null,
+        durationSec: typeof it.durationSec === 'number'
+          ? it.durationSec : durationToSeconds(it.duration),
         order: typeof it.order === 'number' ? it.order : i
       });
     });
@@ -1389,7 +1392,14 @@
   function getDataset() { return loadJSON(KEYS.dataset, null); }
   function getItems() {
     var ds = getDataset();
-    return ds && Array.isArray(ds.items) ? ds.items : [];
+    var items = ds && Array.isArray(ds.items) ? ds.items : [];
+    // 舊備份匯入的資料可能缺 durationSec，由片長文字補回（總片長/片長篩選才正確）
+    items.forEach(function (it) {
+      if (typeof it.durationSec !== 'number' && it.duration) {
+        it.durationSec = durationToSeconds(it.duration);
+      }
+    });
+    return items;
   }
   function getRatings() { return loadJSON(KEYS.ratings, {}); }
   function setRating(slug, rating) {
@@ -2246,7 +2256,7 @@
       '.jfp-toolbar .jfp-btn{padding:8px 13px;font-size:13px;white-space:nowrap}',
       '.jfp-toolbar .jfp-count{color:#9a9aa6;font-size:12px;white-space:nowrap;margin-right:6px;padding-right:12px;border-right:1px solid #3d3d4a}',
       '.jfp-btn[data-tip]{position:relative}',
-      '.jfp-btn[data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:#101014;color:#f2f2f5;border:1px solid #454554;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:400;line-height:1.5;white-space:nowrap;z-index:100000;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.55)}',
+      '.jfp-btn[data-tip]:hover::after,.jfp-star[data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:#101014;color:#f2f2f5;border:1px solid #454554;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:400;line-height:1.5;white-space:nowrap;z-index:100000;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.55)}',
       '.jfp-btn{background:#26262f;color:#f2f2f5;border:1px solid #454554;border-radius:12px;padding:9px 15px;font-size:13.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}',
       '.jfp-btn:hover{background:#32323f;border-color:#5a5a6e}',
       '.jfp-btn.primary{background:#d92645;border-color:#d92645;color:#fff;box-shadow:0 4px 16px rgba(217,38,69,.35)}',
@@ -2318,7 +2328,7 @@
       '.jfp-tag-row .jfp-tag-count{margin-left:auto;color:#8f8f9c;font-size:12px;white-space:nowrap}',
       '.jfp-btn.small{padding:6px 10px;font-size:12.5px;border-radius:8px}',
       '.jfp-card-tools{display:flex;gap:6px;margin-left:auto}',
-      '.jfp-tool{background:none;border:1px solid #33333f;color:#a9a9b8;border-radius:7px;padding:2px 8px;font-size:11.5px;cursor:pointer}',
+      '.jfp-tool{background:none;border:1px solid #33333f;color:#a9a9b8;border-radius:7px;padding:2px 8px;font-size:11.5px;cursor:pointer;white-space:nowrap}',
       '.jfp-tool:hover{background:#23232d;color:#ececf1}',
       '.jfp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:26px 22px;padding:22px 24px;max-width:1400px;margin:0 auto}',
       '@media(max-width:1280px){.jfp-grid{grid-template-columns:repeat(3,1fr)}}',
@@ -2334,7 +2344,7 @@
       '.jfp-title{font-size:14px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}',
       '.jfp-sub{color:#8f8f9c;font-size:12px;display:flex;gap:10px;flex-wrap:wrap}',
       '.jfp-stars{display:flex;gap:2px;margin-top:auto}',
-      '.jfp-star{background:none;border:none;cursor:pointer;font-size:19px;line-height:1;color:#4a4a58;padding:2px 1px}',
+      '.jfp-star{position:relative;background:none;border:none;cursor:pointer;font-size:19px;line-height:1;color:#4a4a58;padding:2px 1px}',
       '.jfp-star.on{color:#ffb400}',
       '.jfp-loadmore{display:block;margin:4px auto 34px}',
       '.jfp-empty{grid-column:1/-1;text-align:center;color:#9a9aa8;padding:64px 20px;font-size:15px;line-height:1.9;white-space:pre-line}',
@@ -3474,7 +3484,7 @@
     for (var i = 1; i <= 5; i++) {
       (function (value) {
         var star = el('button', 'jfp-star' + (value <= current ? ' on' : ''), '★');
-        star.title = value + ' 星（再點一次取消評級）';
+        star.setAttribute('data-tip', value + ' 星（再點一次取消評級）');
         star.addEventListener('click', function (ev) {
           ev.stopPropagation();
           var now = getRatings()[slug] || 0;
@@ -4970,11 +4980,12 @@
           (it.duration ? '<span class="jfp-dur">' + escapeHtml(it.duration) + '</span>' : '') +
           '</div>' +
           '<div class="jfp-card-body">' +
-          '<div class="jfp-title" title="' + escapeHtml(it.code + ' ' + it.title) + '">' + escapeHtml(it.title) + '</div>' +
+          '<div class="jfp-title">' + escapeHtml(it.title) + '</div>' +
           (sub.length ? '<div class="jfp-sub"><span>' + escapeHtml(sub.join('　')) + '</span></div>' : '') +
           chipsHtml(it, foldersAll, metaAll) +
           '</div>';
         attachHoverPreview(card.querySelector('.jfp-thumb'), it);
+        attachRowTip(card.querySelector('.jfp-title'), it.code + ' ' + it.title);
         card.querySelector('.jfp-thumb').addEventListener('click', function () {
           stopPreview();
           saveOverlayState(overlay.scrollTop); location.href = it.url;
@@ -5078,7 +5089,10 @@
       if (overlayState.multiOnly) {
         btn.textContent = btn.textContent.replace(/ ▾$/, '') + '・多人共演 ▾';
       }
-      btn.title = btn.textContent;
+      btn.removeAttribute('title');
+      btn.setAttribute('data-tip', cur === 'all'
+        ? '依女優篩選收藏'
+        : btn.textContent.replace(/ ▾$/, '') + '（依女優篩選）');
       btn.classList.toggle('jfp-filter-active',
         cur !== 'all' || !!overlayState.multiOnly);
     }
@@ -5196,7 +5210,10 @@
       btn.textContent = overlayState.tagNone ? '標籤：未抓取 ▾'
         : !sel.length ? '標籤（全部）▾'
         : '標籤：' + (sel.length <= 2 ? sel.join('＋') : sel[0] + ' 等 ' + sel.length + ' 個') + ' ▾';
-      btn.title = sel.join('＋');
+      btn.removeAttribute('title');
+      btn.setAttribute('data-tip', sel.length
+        ? '已選標籤：' + sel.join('＋')
+        : '依站方標籤篩選，可多選（AND）');
       btn.classList.toggle('jfp-filter-active',
         !!(sel.length || overlayState.tagNone));
       overlay.querySelector('.jfp-tag-none').checked = !!overlayState.tagNone;

@@ -436,5 +436,28 @@ console.log('Storage migration tests passed.');
   console.log('Phase C mock tests passed.');
 })();
 
+// --- durationSec survives JSON export/import and heals from duration text ---
+(function () {
+  delete require.cache[require.resolve('../jable-favourites-plus.user.js')];
+  const s = require('../jable-favourites-plus.user.js');
+  const json = JSON.parse(s.buildJSON(
+    [{ slug: 'abc-001', code: 'ABC-001', title: 't', url: 'https://jable.tv/videos/abc-001/',
+       thumb: null, duration: '2:36:20', durationSec: 9380, views: 1, hearts: 2, order: 0 },
+     { slug: 'abc-002', code: 'ABC-002', title: 't', url: 'https://jable.tv/videos/abc-002/',
+       thumb: null, duration: '36:20', views: 1, hearts: 2, order: 1 }],
+    {}, {}));
+  assert.strictEqual(json.items[0].durationSec, 9380);
+  assert.strictEqual(json.items[1].durationSec, 2180); // derived when missing
+  const imported = s.sanitizeImportedItems([
+    { slug: 'abc-003', duration: '1:02:03' },
+    { slug: 'abc-004', duration: '2:00:00', durationSec: 7200 },
+    { slug: 'abc-005' }
+  ]);
+  assert.strictEqual(imported[0].durationSec, 3723);
+  assert.strictEqual(imported[1].durationSec, 7200);
+  assert.strictEqual(imported[2].durationSec, null);
+  console.log('durationSec roundtrip tests passed.');
+})();
+
 // toast timers from mock tests would otherwise hold the process ~4s
 process.exit(0);
