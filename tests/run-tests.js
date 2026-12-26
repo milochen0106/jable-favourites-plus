@@ -507,5 +507,17 @@ console.log('Storage migration tests passed.');
   console.log('i18n coverage tests passed (' + keys.size + ' keys, en+zh-CN).');
 })();
 
+// regression: forEach(applyButtonTip) passes index as 2nd arg; must not recur
+(function () {
+  const fs = require('fs');
+  const src = fs.readFileSync(require('path').join(__dirname, '..',
+    'jable-favourites-plus.user.js'), 'utf8');
+  assert.ok(!src.includes('forEach(applyButtonTip)'),
+    'forEach(applyButtonTip) passes index into zhLabel and throws');
+  assert.ok(src.includes("typeof zhLabel === 'string'"),
+    'applyButtonTip must guard zhLabel type');
+  console.log('applyButtonTip regression test passed.');
+})();
+
 // toast timers from mock tests would otherwise hold the process ~4s
 process.exit(0);

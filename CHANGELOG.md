@@ -2,6 +2,9 @@
 
 本專案所有重要變更都記錄在此，格式依 Keep a Changelog 精神，版本號依 Semantic Versioning。
 
+## 1.30.1
+- 修正 v1.30.0 進入新介面一片空白（按載入更多才顯示）：applyButtonTip 新參數與 forEach 索引參數衝突拋錯，render 未執行。
+
 ## 1.30.0
 - 介面語言切換第二階段（全文）：視窗、alert/confirm/prompt、toast、掃描／備份／遷移／稽核狀態文字、匯出 Excel/CSV 欄位標題與圖片清單檔名全部隨繁體中文／简体中文／English 切換（新增約 380 條譯文，連同第一階段共 511 個字串有 en 與 zh-CN 譯文，測試覆蓋檢查）。
 - 修復英文／簡中模式資料夾篩選欄位仍顯示「全部資料夾／未分類」。
