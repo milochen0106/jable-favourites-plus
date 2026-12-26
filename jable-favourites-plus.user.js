@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.22.1
+// @version      1.22.2
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.22.1';
+    GM_info.script.version) || '1.22.2';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -660,6 +660,7 @@
     var ratings = getRatings();
     if (rating > 0) ratings[slug] = rating; else delete ratings[slug];
     saveJSON(KEYS.ratings, ratings);
+    if (typeof scheduleBackupCheck === 'function') scheduleBackupCheck('評級有變更');
     return ratings;
   }
   function getQueue() {
@@ -671,7 +672,10 @@
     if (!f || !Array.isArray(f.list) || !f.assign) return { list: [], assign: {} };
     return f;
   }
-  function saveFolders(f) { saveJSON(KEYS.folders, f); }
+  function saveFolders(f) {
+    saveJSON(KEYS.folders, f);
+    if (typeof scheduleBackupCheck === 'function') scheduleBackupCheck('資料夾有變更');
+  }
   function getMeta() { return loadJSON(KEYS.meta, {}); }
   function saveMeta(m) { saveJSON(KEYS.meta, m); }
 
@@ -793,7 +797,8 @@
   }
   async function writeAutoBackup() {
     var text = backupJsonText();
-    if (pageWindow().showSaveFilePicker && pageWindow().indexedDB) {
+    if (getBackupState().backupMode !== 'download' &&
+        pageWindow().showSaveFilePicker && pageWindow().indexedDB) {
       var handle = await idbBackupHandle('get');
       if (!handle) return false;
       var perm = await handle.queryPermission({ mode: 'readwrite' });
@@ -815,6 +820,8 @@
       alert('此瀏覽器不支援指定備份檔案，自動備份會改為下載 JSON 到下載資料夾。');
       var st = getBackupState();
       st.autoEnabled = true;
+      st.backupMode = 'download';
+      st.fileName = null;
       saveBackupState(st);
       return true;
     }
@@ -826,6 +833,7 @@
       await idbBackupHandle('put', handle);
       var state = getBackupState();
       state.autoEnabled = true;
+      state.backupMode = 'file';
       state.fileName = handle.name || 'jable-favourites-backup.json';
       saveBackupState(state);
       await writeAutoBackup();
@@ -836,6 +844,8 @@
       if (confirm('指定備份檔案失敗（' + reason + '）。\n\n改用自動下載模式嗎？之後有新收藏會自動下載 JSON 到下載資料夾。')) {
         var st = getBackupState();
         st.autoEnabled = true;
+        st.backupMode = 'download';
+        st.fileName = null;
         saveBackupState(st);
         try { await writeAutoBackup(); } catch (e2) { /* 下載模式不應失敗 */ }
         return true;
@@ -844,6 +854,14 @@
     }
   }
   var backupReminderShown = false;
+  var backupCheckTimer = null;
+  function scheduleBackupCheck(reason) {
+    if (typeof document === 'undefined') return;
+    clearTimeout(backupCheckTimer);
+    backupCheckTimer = setTimeout(function () {
+      maybeRemindBackup(reason);
+    }, 1500);
+  }
   async function maybeRemindBackup(reason) {
     if (backupReminderShown || !isBackupDirty()) return;
     var state = getBackupState();
@@ -1951,7 +1969,7 @@
         // 頁碼參數未生效的情況由 prevFirst 相同偵測與總頁數上限兜底，
         // 最終以筆數核對 verdict 為準。
         zeroStreak = added === 0 ? zeroStreak + 1 : 0;
-        if (total && items.length >= total) break;
+        if (total && items.length >= total && totalPages && page >= totalPages) break;
         if (!total && pageItems.length < 24) break;
         page++;
         await sleep(added === 0 ? 400 : 800 + Math.random() * 400);
@@ -2121,7 +2139,6 @@
 
         var totalPages2 = total ? Math.ceil(total / 24) : null;
         if (totalPages2 && page >= totalPages2) break;
-        if (total && items.length >= total) break;
 
         map = pageNumberElements();
         var next = map[page + 1];
@@ -2705,6 +2722,7 @@
       var fresh = getMeta();
       fresh[it.slug] = entry;
       saveMeta(fresh);
+      scheduleBackupCheck('手動歸類有變更');
       back.remove();
       if (onDone) onDone();
     });
@@ -3454,8 +3472,8 @@
           break;
         }
         if (resp.status === 404 || resp.status === 410) {
-          meta[it.slug] = { actresses: [], tags: (meta[it.slug] && meta[it.slug].tags) || [],
-            v: 2, dead: true, at: new Date().toISOString() };
+          meta[it.slug] = Object.assign({}, meta[it.slug] || {},
+            { v: 2, dead: true, at: new Date().toISOString() });
           dead++;
         } else if (!resp.ok) {
           throw new Error('HTTP ' + resp.status);
@@ -3598,7 +3616,8 @@
           }
           if (resp.status === 404 || resp.status === 410) {
             // 站方頁面不存在：標記後不再重試，避免永遠卡在失敗清單
-            meta[it.slug] = { actresses: [], tags: [], v: 2, dead: true, at: new Date().toISOString() };
+            meta[it.slug] = Object.assign({}, meta[it.slug] || {},
+              { v: 2, dead: true, at: new Date().toISOString() });
             dead++;
             done++;
             if (done % 10 === 0 || done === todo.length) {
