@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.23.0
+// @version      1.24.0
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.23.0';
+    GM_info.script.version) || '1.24.0';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -1637,6 +1637,8 @@
       '.jfp-dd-wrap{position:relative;display:inline-block}',
       '.jfp-dd-btn{height:37px;box-sizing:border-box;white-space:nowrap;display:inline-flex;align-items:center;gap:8px}',
       '.jfp-dd-btn .jfp-dd-chevron{color:#9a9aa6;font-size:11px}',
+      '.jfp-dd-row{position:relative}' +
+      '.jfp-dd-row[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);background:#1d1d22;color:#eee;border:1px solid #3a3a42;border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.5;width:220px;white-space:normal;z-index:100001;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}' +
       '.jfp-dd-panel{position:absolute;top:calc(100% + 6px);left:0;min-width:190px;max-width:90vw;background:#17171d;border:1px solid #3a3a46;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:8px;z-index:7;max-height:360px;overflow:auto}',
       '.jfp-dd-panel.up{top:auto;bottom:calc(100% + 8px)}',
       '.jfp-dd-row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:none;padding:8px 10px;cursor:pointer;font-size:13.5px;color:#ececf1;border-radius:9px;box-sizing:border-box;white-space:nowrap}',
@@ -1867,6 +1869,7 @@
           (opt.value === select.value && opt.value !== '' ? ' selected' : ''),
           labelOf(opt));
         row.type = 'button';
+        if (opt.title) row.setAttribute('data-tip', opt.title);
         row.addEventListener('click', function () {
           panel.style.display = 'none';
           select.value = opt.value;
@@ -2431,6 +2434,72 @@
     if (onDone) onDone(error ? 0 : fresh.length, error);
   }
 
+  async function checkUnfavourited(onDone) {
+    var items = getItems();
+    if (!items.length) { alert('尚無本機清單。'); return; }
+    var pages = Math.ceil(items.length / 24);
+    if (!confirm('將完整掃描站方收藏（約 ' + pages + ' 頁、單線保守抓取約 ' +
+        Math.ceil(pages * 1.1 / 60) + ' 分鐘），比對出已取消收藏但本機還留著的影片。\n' +
+        '掃描完成後會先列清單讓你確認，不會自動刪除。開始？')) return;
+    injectStyles();
+    var back = el('div', 'jfp-modal-back');
+    var modal = el('div', 'jfp-modal');
+    modal.innerHTML = '<h2>檢查取消收藏</h2>' +
+      '<p class="jfp-unfav-status">準備掃描…</p>' +
+      '<div class="jfp-row"></div>';
+    back.appendChild(modal);
+    document.body.appendChild(back);
+    var ui = { back: back, status: modal.querySelector('.jfp-unfav-status') };
+    var cancelled = false;
+    var cancelBtn = el('button', 'jfp-btn danger', '取消（不刪除任何資料）');
+    cancelBtn.addEventListener('click', function () { cancelled = true; });
+    modal.querySelector('.jfp-row').appendChild(cancelBtn);
+    var onSite = {};
+    var scanned = 0;
+    try {
+      for (var page = 1; page <= 500; page++) {
+        if (cancelled) throw { message: '已取消，未做任何刪除。' };
+        var pageItems = await fetchFavouritesPage(page);
+        pageItems.forEach(function (it) { onSite[it.slug] = true; });
+        scanned += pageItems.length;
+        ui.status.textContent = '掃描中：第 ' + page + ' 頁，已確認站方 ' + scanned + ' 部…';
+        if (pageItems.length < 24) break;
+        await sleep(900 + Math.random() * 400);
+      }
+    } catch (err) {
+      ui.back.remove();
+      alert('檢查未完成：' + ((err && err.message) || err));
+      return;
+    }
+    ui.back.remove();
+    var missing = items.filter(function (it) { return !onSite[it.slug]; });
+    if (!missing.length) {
+      alert('檢查完成：站方 ' + scanned + ' 部，本機 ' + items.length +
+        ' 部，沒有已取消收藏的殘留。');
+      return;
+    }
+    var list = missing.slice(0, 30).map(function (it) { return it.code; }).join('、');
+    if (!confirm('站方 ' + scanned + ' 部，本機 ' + items.length + ' 部。\n' +
+        '以下 ' + missing.length + ' 部已不在站方收藏中：\n' + list +
+        (missing.length > 30 ? '…等共 ' + missing.length + ' 部' : '') +
+        '\n\n從本機清單移除這 ' + missing.length + ' 部？（評級與女優/標籤資料保留，之後重新收藏會自動接回）')) {
+      return;
+    }
+    var missingSet = {};
+    missing.forEach(function (it) { missingSet[it.slug] = true; });
+    var kept = items.filter(function (it) { return !missingSet[it.slug]; });
+    kept.forEach(function (it, i) { it.order = i; });
+    saveJSON(KEYS.dataset, {
+      items: kept, total: kept.length, complete: true, nextPage: null,
+      updated_at: new Date().toISOString()
+    });
+    refreshToolbar();
+    if (typeof scheduleBackupCheck === 'function') {
+      scheduleBackupCheck('已移除取消收藏，資料有變更尚未備份');
+    }
+    alert('已移除 ' + missing.length + ' 部，本機清單剩 ' + kept.length + ' 部。');
+    if (onDone) onDone();
+  }
   function toast(message) {
     injectStyles();
     var t = el('div', '', message);
@@ -4063,8 +4132,9 @@
       '</div>' +
       '<div class="jfp-actions">' +
       '<select class="jfp-mode">' +
-      '<option value="shuffle">隨機：洗牌佇列</option><option value="pure">隨機：純隨機</option>' +
-      '<option value="weighted">隨機：等級加權</option></select>' +
+      '<option value="shuffle" title="把目前範圍洗牌排隊，依序播完一輪才重洗，不會短期重複">隨機：洗牌佇列</option>' +
+      '<option value="pure" title="每次從目前範圍完全隨機抽一部，可能連續抽到同一部">隨機：純隨機</option>' +
+      '<option value="weighted" title="依星級加權抽選：星級越高越容易被抽到，未評級權重最低">隨機：等級加權</option></select>' +
       '<button class="jfp-btn primary jfp-random">隨機播放（目前範圍）</button>' +
       '<button class="jfp-btn jfp-reshuffle">重洗佇列</button>' +
       '<select class="jfp-tools-menu" title="工具">' +
@@ -4075,6 +4145,7 @@
       '<option value="refetch-none">補抓未分類</option>' +
       '<option value="folders">管理資料夾</option>' +
       '<option value="verify">驗證解析（3部）</option>' +
+      '<option value="unfav">檢查取消收藏</option>' +
       '<option value="backup">備份設定</option>' +
       '</select>' +
       '<span class="jfp-spacer"></span>' +
@@ -4568,6 +4639,7 @@
       else if (v === 'refetch-none') refetchNoActressFilms(done);
       else if (v === 'folders') manageFoldersModal(done);
       else if (v === 'verify') verifyParse3();
+      else if (v === 'unfav') checkUnfavourited(done);
       else if (v === 'backup') backupSettingsModal();
     });
     overlay.querySelector('.jfp-mode').addEventListener('change', function (ev) {
