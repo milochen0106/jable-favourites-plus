@@ -35,7 +35,7 @@ Jable 会員のお気に入りに、サイト側にない整理機能を追加�
 ## インストール
 
 1. Tampermonkey をインストール（Chrome／Edge／Firefox／Vivaldi いずれも可）。
-2. 最新の [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest) に添付された `jable-favourites-plus.user.js` を開くと、Tampermonkey がインストール確認を表示します。リポジトリ内同名ファイルの raw リンクでも可。[Greasy Fork](https://greasyfork.org/zh-TW/scripts/613039) からもインストールできます（自動同期更新）。
+2. 最新の [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest) に添付された `jable-favourites-plus.user.js` を開くと、Tampermonkey がインストール確認を表示します。リポジトリ内同名ファイルの raw リンクでも可。[Greasy Fork](https://sleazyfork.org/zh-TW/scripts/613039) からもインストールできます（自動同期更新）。
 3. Jable にログインしてお気に入りページを開き、画面下部に「お気に入り強化」ツールバーが表示されれば成功です。
 4. まず「お気に入りを全件スキャンしてエクスポート」を押し、完了後すぐに JSON バックアップをエクスポートすることをおすすめします。
 5. 旧バージョンから更新すると、ストレージ移行ダイアログが順に表示されます（3段階）。指示に従い、先に JSON バックアップをエクスポートしてから確認してください。後回しにして「ツール→ストレージ診断」から開始することもできます。

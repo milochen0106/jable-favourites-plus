@@ -35,7 +35,7 @@
 ## 安装
 
 1. 安装 Tampermonkey（Chrome／Edge／Firefox／Vivaldi 皆可）。
-2. 开启最新 [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest) 附上的 `jable-favourites-plus.user.js`，Tampermonkey 会跳出安装确认；或开 repo 内同名档案的 raw 链接；也可以从 [Greasy Fork](https://greasyfork.org/zh-TW/scripts/613039) 安装（自动同步更新）。
+2. 开启最新 [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest) 附上的 `jable-favourites-plus.user.js`，Tampermonkey 会跳出安装确认；或开 repo 内同名档案的 raw 链接；也可以从 [Greasy Fork](https://sleazyfork.org/zh-TW/scripts/613039) 安装（自动同步更新）。
 3. 登入 Jable 并开启会员收藏页，画面下方出现「收藏增强」工具列即成功。
 4. 先按「扫描全部收藏并导出」，完成后建议立刻导出 JSON 备份。
 5. 旧版使用者更新后会依序跳出储存迁移视窗（三阶段），照指示先导出 JSON 备份再确认即可；也可延后，从「工具→储存诊断」开始。
