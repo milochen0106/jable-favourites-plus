@@ -12,6 +12,16 @@
 
 > 非官方工具，与 Jable 无关联、未获其背书。仅供已成年使用者整理自己帐号的收藏；请遵守站方服务条款与当地法律。
 
+## 截图
+
+![新界面](docs/screenshots/overlay.png)
+
+![收藏页工具列](docs/screenshots/toolbar.png)
+
+| 工具菜单 | 排序菜单 | 视频页随机面板 |
+|---|---|---|
+| ![工具菜单](docs/screenshots/tools-menu.png) | ![排序菜单](docs/screenshots/sort-menu.png) | ![随机面板](docs/screenshots/float-panel.png) |
+
 ## 功能
 
 - **扫描全部收藏**：逐页读取、checkpoint 续跑、完成后核对笔数，不假装成功；之后自动同步新收藏。

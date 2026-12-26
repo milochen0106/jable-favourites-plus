@@ -12,6 +12,16 @@ Adds the collection-management features Jable doesn't have: **full favourites sc
 
 > Unofficial tool, not affiliated with or endorsed by Jable. For adults organising their own account's favourites only; follow the site's terms of service and your local laws.
 
+## Screenshots
+
+![Overlay](docs/screenshots/overlay.png)
+
+![Favourites toolbar](docs/screenshots/toolbar.png)
+
+| Tools menu | Sort menu | Random panel on video page |
+|---|---|---|
+| ![Tools menu](docs/screenshots/tools-menu.png) | ![Sort menu](docs/screenshots/sort-menu.png) | ![Random panel](docs/screenshots/float-panel.png) |
+
 ## Features
 
 - **Scan all favourites**: page-by-page scan with checkpoint resume and count verification — no fake success; new favourites sync automatically afterwards.
