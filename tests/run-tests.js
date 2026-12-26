@@ -113,3 +113,31 @@ const sanitized = m.sanitizeImportedItems([{ slug: 'ABC-123' }]);
 assert.strictEqual(sanitized[0].slug, 'abc-123');
 assert.strictEqual(sanitized[0].code, 'ABC-123');
 assert.strictEqual(sanitized[0].url, 'https://jable.tv/videos/abc-123/');
+
+// merge priority: backup manual beats local site data
+const m2 = m.mergeImportedMeta(
+  { actresses: [{ id: 'a', name: '站方名' }], tags: [] },
+  { actresses: [{ id: 'a', name: '手動名', manual: true }], tags: [] });
+assert.strictEqual(m2.actresses[0].name, '手動名');
+
+// local manual immune to backup removal lists
+const m3 = m.mergeImportedMeta(
+  { actresses: [{ id: 'x', name: '本機手動', manual: true }],
+    tags: ['keep'], manualTags: ['keep'] },
+  { actresses: [], tags: [], removedTags: ['keep'], removedActressIds: ['x'] });
+assert.strictEqual(m3.actresses.length, 1);
+assert.ok(m3.tags.indexOf('keep') !== -1);
+
+// legacy string actress entries preserved
+const m4 = m.mergeImportedMeta({}, { actresses: ['舊格式名'], tags: [] });
+assert.strictEqual(m4.actresses.length, 1);
+assert.strictEqual(m4.actresses[0].name, '舊格式名');
+
+// thumb only from site CDN
+assert.strictEqual(m.sanitizeImportedItems([{ slug: 'a-1', thumb: 'https://evil.example/x.jpg' }])[0].thumb, null);
+assert.ok(m.validateImportData({ items: [{ slug: 'a-1', thumb: '=cmd|calc' }] }));
+
+// scope key order-independent
+assert.strictEqual(
+  m.scopeKeyOf([{ slug: 'a' }, { slug: 'b' }]),
+  m.scopeKeyOf([{ slug: 'b' }, { slug: 'a' }]));

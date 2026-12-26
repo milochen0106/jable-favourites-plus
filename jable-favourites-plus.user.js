@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.22.4
+// @version      1.22.5
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.22.4';
+    GM_info.script.version) || '1.22.5';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -537,6 +537,11 @@
              !/^https:\/\/(www\.)?jable\.tv\/videos\//.test(it.url))) {
           return 'items 第 ' + (i + 1) + ' 筆 url 不是站方影片網址';
         }
+        if (it.thumb !== undefined && it.thumb !== null &&
+            (typeof it.thumb !== 'string' ||
+             !/^https:\/\/(assets-cdn|assets)\.jable\.tv\//.test(it.thumb))) {
+          return 'items 第 ' + (i + 1) + ' 筆縮圖網址不是站方 CDN';
+        }
         if (it.title !== undefined &&
             (typeof it.title !== 'string' || it.title.length > 500)) {
           return 'items 第 ' + (i + 1) + ' 筆標題格式錯誤';
@@ -572,6 +577,9 @@
         code: it.code || slug.toUpperCase(),
         title: it.title || slug.toUpperCase(),
         url: 'https://jable.tv/videos/' + slug + '/',
+        thumb: (typeof it.thumb === 'string' &&
+          /^https:\/\/(assets-cdn|assets)\.jable\.tv\//.test(it.thumb))
+          ? it.thumb : null,
         order: typeof it.order === 'number' ? it.order : i
       });
     });
@@ -579,40 +587,51 @@
   function mergeImportedMeta(cur, incoming) {
     cur = cur || {};
     incoming = incoming || {};
-    var removedTags = {};
-    (cur.removedTags || []).concat(incoming.removedTags || [])
-      .forEach(function (t) { removedTags[t] = true; });
-    var removedIds = {};
-    (cur.removedActressIds || []).concat(incoming.removedActressIds || [])
-      .forEach(function (id) { removedIds[id] = true; });
-    // 女優依 ID 去重；本機手動優先，其次備份手動，再站方資料；套用移除清單
+    var curRemovedTags = {};
+    (cur.removedTags || []).forEach(function (t) { curRemovedTags[t] = true; });
+    var incRemovedTags = {};
+    (incoming.removedTags || []).forEach(function (t) { incRemovedTags[t] = true; });
+    var curRemovedIds = {};
+    (cur.removedActressIds || []).forEach(function (id) { curRemovedIds[id] = true; });
+    var incRemovedIds = {};
+    (incoming.removedActressIds || []).forEach(function (id) { incRemovedIds[id] = true; });
+    var curManualTags = {};
+    (cur.manualTags || []).forEach(function (t) { curManualTags[t] = true; });
     var byId = {};
     var order = [];
-    function addActress(a, priority) {
-      if (!a || !a.id || removedIds[a.id]) return;
+    function addActress(a, priority, immune) {
+      if (!a || !a.id) return;
+      if (curRemovedIds[a.id] && priority < 4) return;
+      if (incRemovedIds[a.id] && !immune) return;
       if (!byId[a.id]) { byId[a.id] = { entry: a, priority: priority }; order.push(a.id); }
       else if (priority > byId[a.id].priority) byId[a.id] = { entry: a, priority: priority };
     }
-    (incoming.actresses || []).forEach(function (a) { addActress(a, a && a.manual ? 2 : 1); });
-    (cur.actresses || []).forEach(function (a) { addActress(a, a && a.manual ? 4 : 3); });
+    actressEntries(incoming).forEach(function (a) { addActress(a, a && a.manual ? 3 : 1, false); });
+    actressEntries(cur).forEach(function (a) { addActress(a, a && a.manual ? 4 : 2, !!(a && a.manual)); });
     var actresses = order.map(function (id) { return byId[id].entry; });
-    // 標籤：本機+備份+手動標籤聯集，排除已移除
-    var tagSet = {};
-    var tags = [];
-    (cur.tags || []).concat(incoming.tags || [],
-      cur.manualTags || [], incoming.manualTags || []).forEach(function (t) {
-      if (t && !removedTags[t] && !tagSet[t]) { tagSet[t] = true; tags.push(t); }
-    });
+    var tagSet = {}; var tags = [];
+    function addTag(t, immune) {
+      if (!t || tagSet[t]) return;
+      if (curRemovedTags[t] && !curManualTags[t]) return;
+      if (incRemovedTags[t] && !immune) return;
+      tagSet[t] = true; tags.push(t);
+    }
+    (incoming.tags || []).forEach(function (t) { addTag(t, false); });
+    (incoming.manualTags || []).forEach(function (t) { addTag(t, false); });
+    (cur.tags || []).forEach(function (t) { addTag(t, !!curManualTags[t]); });
+    (cur.manualTags || []).forEach(function (t) { addTag(t, true); });
     var manualTags = [];
-    (cur.manualTags || []).concat(incoming.manualTags || []).forEach(function (t) {
-      if (t && !removedTags[t] && manualTags.indexOf(t) === -1) manualTags.push(t);
+    (incoming.manualTags || []).forEach(function (t) {
+      if (t && !incRemovedTags[t] && !curRemovedTags[t] && manualTags.indexOf(t) === -1) manualTags.push(t);
+    });
+    (cur.manualTags || []).forEach(function (t) {
+      if (t && manualTags.indexOf(t) === -1) manualTags.push(t);
     });
     var merged = Object.assign({}, incoming, cur, {
-      actresses: actresses,
-      tags: tags,
-      manualTags: manualTags,
-      removedTags: Object.keys(removedTags),
-      removedActressIds: Object.keys(removedIds)
+      actresses: actresses, tags: tags, manualTags: manualTags,
+      removedTags: Object.keys(Object.assign({}, incRemovedTags, curRemovedTags))
+        .filter(function (t) { return !curManualTags[t]; }),
+      removedActressIds: Object.keys(Object.assign({}, incRemovedIds, curRemovedIds))
     });
     if (cur.dead || incoming.dead) { merged.dead = true; delete merged.needsFetch; }
     return merged;
@@ -673,7 +692,8 @@
       matchesAllTags: matchesAllTags, derivePreviewUrl: derivePreviewUrl, fixPreviewUrl: fixPreviewUrl,
       computeActressAudit: computeActressAudit, isSuspiciousActressId: isSuspiciousActressId,
       validateImportData: validateImportData, parseMeta: parseMeta, extractModelName: extractModelName,
-      mergeImportedMeta: mergeImportedMeta, sanitizeImportedItems: sanitizeImportedItems
+      mergeImportedMeta: mergeImportedMeta, sanitizeImportedItems: sanitizeImportedItems,
+      scopeKeyOf: scopeKeyOf
     };
   }
   if (typeof document === 'undefined') return; // 非瀏覽器環境只匯出純函式
@@ -949,7 +969,10 @@
       }
     }
     if (!state.remindEnabled || Date.now() < (state.snoozeUntil || 0)) return;
+    if (state.lastRemindAt && Date.now() - state.lastRemindAt < 6 * 3600 * 1000) return;
     backupReminderShown = true;
+    state.lastRemindAt = Date.now();
+    saveBackupState(state);
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
@@ -2370,9 +2393,13 @@
    * 隨機播放（洗牌佇列預設／純隨機／喜愛等級加權）
    * ============================================================ */
   function scopeKeyOf(items) {
-    // 範圍指紋：筆數 + 首尾 slug，篩選改變時佇列自動重建
     if (!items.length) return 'empty';
-    return items.length + ':' + items[0].slug + ':' + items[items.length - 1].slug;
+    var raw = items.map(function (it) { return it.slug; }).sort().join(',');
+    var hash = 0;
+    for (var i = 0; i < raw.length; i++) {
+      hash = ((hash << 5) - hash + raw.charCodeAt(i)) | 0;
+    }
+    return items.length + ':' + hash;
   }
 
   function pickRandom(pool, mode) {
@@ -4578,9 +4605,15 @@
     }
     function onKey(ev) {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      var modalBack = document.querySelector('.jfp-modal-back');
-      if (modalBack) {
-        if (ev.key === 'Escape') modalBack.remove();
+      if (ev.isComposing) return;
+      var modalBacks = document.querySelectorAll('.jfp-modal-back');
+      if (modalBacks.length) {
+        if (ev.key === 'Escape') {
+          var top = modalBacks[modalBacks.length - 1];
+          var closeBtn = top.querySelector(
+            '.jfp-mc-cancel, .jfp-folder-close, .jfp-bs-close, .jfp-backup-snooze');
+          if (closeBtn) closeBtn.click();
+        }
         return;
       }
       var typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
@@ -4829,6 +4862,7 @@
         if (url) cachePreview(slug, url);
       }, 450);
     });
+    setTimeout(function () { scheduleBackupCheck('資料有變更尚未備份'); }, 2500);
     setTimeout(function () {
       syncNewFavourites(function (added, err) {
         if (added) {
