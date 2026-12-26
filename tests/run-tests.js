@@ -143,10 +143,10 @@ assert.strictEqual(
   m.scopeKeyOf([{ slug: 'b' }, { slug: 'a' }]));
 
 // storage migration Phase A: key inventory, byte length, hash, map comparison
-assert.strictEqual(m.STORAGE_DATA_KEYS.length, 14);
+assert.strictEqual(m.STORAGE_DATA_KEYS.length, 15);
 assert.ok(m.STORAGE_DATA_KEYS.indexOf('jfp_dataset_v1') !== -1);
 assert.ok(m.STORAGE_DATA_KEYS.indexOf('jfp_ratings_v1') !== -1);
-assert.strictEqual(new Set(m.STORAGE_DATA_KEYS).size, 14);
+assert.strictEqual(new Set(m.STORAGE_DATA_KEYS).size, 15);
 assert.strictEqual(m.utf8ByteLength('abc'), 3);
 assert.strictEqual(m.utf8ByteLength('收藏'), 6);
 assert.strictEqual(m.utf8ByteLength('🐰'), 4);
@@ -475,6 +475,22 @@ console.log('Storage migration tests passed.');
     [{ slug: 'abc-001', data: new Uint8Array([0xff, 0xd8, 0xff]) }])).toString('latin1');
   assert.ok(!withImg.includes('_xlfn.IMAGE')); // embedded drawing replaces formula
   console.log('XLSX hyperlink/image tests passed.');
+})();
+
+// --- i18n phase 1: every t()/tf() key in source has en + zh-CN entries ---
+(function () {
+  const fs = require('fs');
+  const src = fs.readFileSync(require('path').join(__dirname, '..',
+    'jable-favourites-plus.user.js'), 'utf8');
+  const keys = new Set();
+  for (const m of src.matchAll(/\btf?\("([^"]*[\u4e00-\u9fff][^"]*)"\)/g)) keys.add(m[1]);
+  for (const m of src.matchAll(/\btf?\('([^']*[\u4e00-\u9fff][^']*)'\)/g)) keys.add(m[1]);
+  assert.ok(keys.size > 100, 'expected >100 i18n keys, got ' + keys.size);
+  const missing = [...keys].filter(k =>
+    !src.includes(JSON.stringify(k) + ':'));
+  assert.deepStrictEqual(missing, [],
+    'i18n keys missing dictionary entries: ' + missing.join(' | '));
+  console.log('i18n coverage tests passed (' + keys.size + ' keys).');
 })();
 
 // toast timers from mock tests would otherwise hold the process ~4s

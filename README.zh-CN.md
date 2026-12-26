@@ -52,7 +52,7 @@
 - 每个浏览器的数据彼此独立（存在各自的 Tampermonkey 储存），同台电脑换浏览器不会自动共用；转移方式是原浏览器导出 JSON、新浏览器开启新介面后「导入／导出 → 导入 JSON」还原，不需重新扫描。自动备份不要两个浏览器写同一个档案互相覆盖。
 - 评级、资料夹、手动归类只存在本机；迁移完成前清除网站数据会遗失；完成后 GM 储存不受清除网站数据影响，但移除脚本或清除 Tampermonkey 数据仍会遗失——**JSON 导出就是你的备份**，请定期导出。
 - Excel 嵌图版档案较大（每部一张封面）；旧版 Excel 请用嵌图版而非公式版。
-- 介面目前仅繁体中文；主要在 Chromium 系浏览器（Vivaldi）验证。Firefox 程式码层相容（GM 同步储存、CSS 皆支援），但自动备份选档案／资料夹模式依赖 File System Access API，Firefox 不支援、会退回自动下载；Firefox／Safari 未实机完整测试。
+- 介面支援繁体中文／简体中文／English 切换（第一阶段：介面主体；视窗与提示全文翻译进行中，未译部分显示繁中）；主要在 Chromium 系浏览器（Vivaldi）验证。Firefox 程式码层相容（GM 同步储存、CSS 皆支援），但自动备份选档案／资料夹模式依赖 File System Access API，Firefox 不支援、会退回自动下载；Firefox／Safari 未实机完整测试。
 
 ## 开发
 

@@ -10,7 +10,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.28.6
+// @version      1.29.0
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.28.6';
+    GM_info.script.version) || '1.29.0';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -700,7 +700,7 @@
     KEYS.dataset, KEYS.ratings, KEYS.queue, KEYS.folders, KEYS.meta,
     KEYS.scanCheckpoint, 'jfp_backup_state_v1', 'jfp_models_v1',
     'jfp_previews_v1', 'jfp_sync_last_at', 'jfp_overlay_state_v1', 'jfp_cols',
-    'jfp_auto_repair_1224', 'jfp_auto_repair_161'
+    'jfp_auto_repair_1224', 'jfp_auto_repair_161', 'jfp_lang'
   ];
   function utf8ByteLength(str) {
     var bytes = 0;
@@ -2649,6 +2649,288 @@
       .forEach(adjustPanelInViewport);
   });
 
+
+  /* ============================================================
+   * i18n（第一階段：介面主體；視窗與提示全文第二階段）
+   * 以繁中原文為 key，缺譯退回繁中。語言存 jfp_lang，
+   * 未設定時依瀏覽器語言判斷。
+   * ============================================================ */
+  var I18N = { en: {
+  "1 小時內": "Under 1 hour",
+  "1 星": "1 star",
+  "1–2 小時": "1–2 hours",
+  "2 星": "2 stars",
+  "2–3 小時": "2–3 hours",
+  "3 小時以上": "Over 3 hours",
+  "3 星": "3 stars",
+  "3 欄": "3 cols",
+  "4 星": "4 stars",
+  "4 欄": "4 cols",
+  "5 星": "5 stars",
+  "5 欄": "5 cols",
+  "Excel（含圖片）": "Excel (with covers)",
+  "JSON 備份": "JSON backup",
+  "依喜愛等級（低→高）": "By rating (low→high)",
+  "依喜愛等級（高→低）": "By rating (high→low)",
+  "依女優篩選收藏": "Filter by actress",
+  "依愛心數（低→高）": "By hearts (low→high)",
+  "依愛心數（高→低）": "By hearts (high→low)",
+  "依星級加權抽選：星級越高越容易被抽到，未評級權重最低": "Weighted by stars: higher-rated are picked more often, unrated least",
+  "依標題": "By title",
+  "依片長（短→長）": "By duration (short→long)",
+  "依片長（長→短）": "By duration (long→short)",
+  "依番號": "By code",
+  "依目前篩選範圍與隨機模式抽一部（快捷鍵 R）": "Pick one from the current filter scope and random mode (R)",
+  "依站方標籤篩選，可多選（AND）": "Filter by site tags, multi-select (AND)",
+  "依觀看數（低→高）": "By views (low→high)",
+  "依觀看數（高→低）": "By views (high→low)",
+  "修復女優名": "Repair actress names",
+  "備份設定": "Backup settings",
+  "儲存診斷": "Storage diagnostics",
+  "全部女優 ▾": "All actresses ▾",
+  "全部片長": "All durations",
+  "全部等級": "All ratings",
+  "全部資料夾": "All folders",
+  "分類維護": "Classification",
+  "到女優頁重新抓取正確全名，修掉截斷或誤抓的名字": "Refetch correct full names from actress pages, fixing truncated or wrong names",
+  "匯入": "Import",
+  "匯入 JSON": "Import JSON",
+  "匯入／匯出 ▾": "Import/Export ▾",
+  "匯出": "Export",
+  "匯出 Excel/CSV/JSON/TXT/圖片包，或匯入 JSON 備份": "Export Excel/CSV/JSON/TXT/cover ZIP, or import a JSON backup",
+  "原始收藏順序": "Original order",
+  "只看多人共演（2 位以上）": "Multi-actress only (2+)",
+  "只補抓還沒有女優／標籤資料的收藏，不重抓已有的": "Only fetch items missing actress/tag data, skip existing",
+  "合併 JSON 備份的評級、資料夾與分類資料": "Merge ratings, folders and classification from a JSON backup",
+  "同時擁有全部勾選標籤（AND）": "Must have all checked tags (AND)",
+  "圖片包 ZIP": "Cover ZIP",
+  "在收藏內搜尋番號或標題…": "Search code or title in favourites…",
+  "女優稽核": "Actress audit",
+  "完整備份：收藏、評級、資料夾與分類，可匯入還原": "Full backup: favourites, ratings, folders, classification; importable",
+  "完整掃描站方收藏，列出已取消收藏但本機還留著的，確認後才移除": "Full site scan; lists locally kept items you unfavourited, removed only after confirmation",
+  "工具 ▾": "Tools ▾",
+  "已評級": "Rated",
+  "建立、改名、刪除資料夾，把收藏分類歸檔": "Create, rename, delete folders and file favourites into them",
+  "我的收藏": "My favourites",
+  "把全部封面縮圖打包下載": "Download all cover thumbnails as a ZIP",
+  "把目前範圍洗牌排隊，依序播完一輪才重洗，不會短期重複": "Shuffle the current scope into a queue; reshuffle only after a full round, no short-term repeats",
+  "抽 3 部重新解析女優／標籤，跟本機存檔比對是否一致": "Re-parse 3 videos and compare actress/tags with local data",
+  "搜尋女優…": "Search actresses…",
+  "搜尋標籤…": "Search tags…",
+  "收藏管理": "Collection",
+  "未分類／未抓取": "Unclassified / not fetched",
+  "未評級": "Unrated",
+  "查看 localStorage 與 GM 儲存各鍵大小、一致狀態與遷移階段": "Per-key sizes, consistency and migration phase for localStorage vs GM storage",
+  "標籤（全部）▾": "Tags (all) ▾",
+  "檢查取消收藏": "Check unfavourites",
+  "檢查同名不同人、缺名、疑似錯誤 ID 等分類問題": "Check same-name different people, missing names, suspected wrong IDs",
+  "每列卡片數（3／4／5 欄）": "Cards per row (3/4/5 columns)",
+  "每次從目前範圍完全隨機抽一部，可能連續抽到同一部": "Fully random pick from the current scope each time; repeats possible",
+  "每部嵌封面縮圖的 Excel，檔案較大": "Excel with an embedded cover per video; larger file",
+  "清空洗牌佇列，下次隨機重新洗牌": "Clear the shuffle queue; next random reshuffles",
+  "清除": "Clear",
+  "番號與標題的純文字清單": "Plain-text list of codes and titles",
+  "管理資料夾": "Manage folders",
+  "系統": "System",
+  "純資料 Excel，不含圖片": "Data-only Excel, no images",
+  "自動備份檔案／資料夾、提醒開關與上次備份時間": "Auto-backup file/folder, reminder toggle and last backup time",
+  "表格格式，適合自己再加工分析": "Tabular format for your own analysis",
+  "補抓未分類": "Fetch unclassified",
+  "補抓標籤": "Fetch tags",
+  "資料夾、分類維護、備份與儲存診斷": "Folders, classification, backup and storage diagnostics",
+  "載入更多": "Load more",
+  "逐部抓站方女優與標籤補齊分類資料（單線慢速，約 2 秒一部）": "Fetch actress/tags per video to complete classification (single-threaded, ~2s each)",
+  "重洗佇列": "Reshuffle queue",
+  "關閉": "Close",
+  "關閉新介面，篩選狀態會保存（Esc）": "Close; filter state is kept (Esc)",
+  "隨機播放模式，選項各有說明": "Random mode; each option has a description",
+  "隨機播放（目前範圍）": "Random (current scope)",
+  "隨機：洗牌佇列": "Random: shuffle queue",
+  "隨機：等級加權": "Random: rating-weighted",
+  "隨機：純隨機": "Random: pure",
+  "驗證解析（3部）": "Verify parser (3)",
+  "介面語言": "Interface language",
+  "掃描全部收藏並匯出": "Scan all favourites & export",
+  "開啟新介面": "Open interface",
+  "同步收藏": "Sync favourites",
+  "隨機播放": "Random",
+  "更多工具": "More tools",
+  "更多工具 ▾": "More tools ▾",
+  "收藏增強": "Favourites Plus",
+  "尚未掃描": "Not scanned yet",
+  "回到收藏介面": "Back to favourites",
+  "下一部隨機": "Next random",
+  "上一部": "Previous",
+  "收藏隨機播放": "Favourites random",
+  "播完自動下一部隨機（best-effort）": "Auto-next random when finished (best-effort)",
+  "複製番號": "Copy code",
+  "已複製": "Copied",
+  "新分頁": "New tab",
+  "編輯歸類": "Edit tags",
+  "資料夾": "Folder",
+  "觀看": "Views",
+  "愛心": "Hearts",
+  "全部女優": "All actresses",
+  "女優：未分類 ▾": "Actress: unclassified ▾",
+  "標籤：未抓取 ▾": "Tags: not fetched ▾",
+  "工具": "Tools",
+  "匯入／匯出": "Import/Export",
+  "目前篩選範圍沒有收藏，請放寬搜尋或篩選條件。": "No favourites in the current filter scope; widen the search or filters.",
+  "尚無本機收藏資料。\n請用右上「匯入／匯出 → 匯入 JSON」還原備份，或關閉新介面後按「掃描全部收藏並匯出」。": "No local favourites data yet.\nRestore a backup via Import/Export → Import JSON (top right), or close this interface and run Scan all favourites & export."
+}, 'zh-CN': {
+  "1 小時內": "1 小时内",
+  "1–2 小時": "1–2 小时",
+  "2–3 小時": "2–3 小时",
+  "3 小時以上": "3 小时以上",
+  "3 欄": "3 栏",
+  "4 欄": "4 栏",
+  "5 欄": "5 栏",
+  "Excel（含圖片）": "Excel（含图片）",
+  "JSON 備份": "JSON 备份",
+  "依喜愛等級（低→高）": "依喜爱等级（低→高）",
+  "依喜愛等級（高→低）": "依喜爱等级（高→低）",
+  "依女優篩選收藏": "依女优筛选收藏",
+  "依愛心數（低→高）": "依爱心数（低→高）",
+  "依愛心數（高→低）": "依爱心数（高→低）",
+  "依星級加權抽選：星級越高越容易被抽到，未評級權重最低": "依星级加权抽选：星级越高越容易被抽到，未评级权重最低",
+  "依標題": "依标题",
+  "依片長（短→長）": "依片长（短→长）",
+  "依片長（長→短）": "依片长（长→短）",
+  "依番號": "依番号",
+  "依目前篩選範圍與隨機模式抽一部（快捷鍵 R）": "依目前筛选范围与随机模式抽一部（快捷键 R）",
+  "依站方標籤篩選，可多選（AND）": "依站方标签筛选，可多选（AND）",
+  "依觀看數（低→高）": "依观看数（低→高）",
+  "依觀看數（高→低）": "依观看数（高→低）",
+  "修復女優名": "修复女优名",
+  "備份設定": "备份设定",
+  "儲存診斷": "储存诊断",
+  "全部女優 ▾": "全部女优 ▾",
+  "全部片長": "全部片长",
+  "全部等級": "全部等级",
+  "全部資料夾": "全部资料夹",
+  "分類維護": "分类维护",
+  "到女優頁重新抓取正確全名，修掉截斷或誤抓的名字": "到女优页重新抓取正确全名，修掉截断或误抓的名字",
+  "匯入": "导入",
+  "匯入 JSON": "导入 JSON",
+  "匯入／匯出 ▾": "导入／导出 ▾",
+  "匯出": "导出",
+  "匯出 Excel/CSV/JSON/TXT/圖片包，或匯入 JSON 備份": "导出 Excel/CSV/JSON/TXT/图片包，或导入 JSON 备份",
+  "原始收藏順序": "原始收藏顺序",
+  "只看多人共演（2 位以上）": "只看多人共演（2 位以上）",
+  "只補抓還沒有女優／標籤資料的收藏，不重抓已有的": "只补抓还没有女优／标签数据的收藏，不重抓已有的",
+  "合併 JSON 備份的評級、資料夾與分類資料": "合并 JSON 备份的评级、资料夹与分类数据",
+  "同時擁有全部勾選標籤（AND）": "同时拥有全部勾选标签（AND）",
+  "圖片包 ZIP": "图片包 ZIP",
+  "在收藏內搜尋番號或標題…": "在收藏内搜索番号或标题…",
+  "女優稽核": "女优稽核",
+  "完整備份：收藏、評級、資料夾與分類，可匯入還原": "完整备份：收藏、评级、资料夹与分类，可导入还原",
+  "完整掃描站方收藏，列出已取消收藏但本機還留著的，確認後才移除": "完整扫描站方收藏，列出已取消收藏但本机还留着的，确认后才移除",
+  "工具 ▾": "工具 ▾",
+  "已評級": "已评级",
+  "建立、改名、刪除資料夾，把收藏分類歸檔": "建立、改名、删除资料夹，把收藏分类归档",
+  "我的收藏": "我的收藏",
+  "把全部封面縮圖打包下載": "把全部封面缩图打包下载",
+  "把目前範圍洗牌排隊，依序播完一輪才重洗，不會短期重複": "把目前范围洗牌排队，依序播完一轮才重洗，不会短期重复",
+  "抽 3 部重新解析女優／標籤，跟本機存檔比對是否一致": "抽 3 部重新解析女优／标签，跟本机存档比对是否一致",
+  "搜尋女優…": "搜索女优…",
+  "搜尋標籤…": "搜索标签…",
+  "收藏管理": "收藏管理",
+  "未分類／未抓取": "未分类／未抓取",
+  "未評級": "未评级",
+  "查看 localStorage 與 GM 儲存各鍵大小、一致狀態與遷移階段": "查看 localStorage 与 GM 储存各键大小、一致状态与迁移阶段",
+  "標籤（全部）▾": "标签（全部）▾",
+  "檢查取消收藏": "检查取消收藏",
+  "檢查同名不同人、缺名、疑似錯誤 ID 等分類問題": "检查同名不同人、缺名、疑似错误 ID 等分类问题",
+  "每列卡片數（3／4／5 欄）": "每列卡片数（3／4／5 栏）",
+  "每次從目前範圍完全隨機抽一部，可能連續抽到同一部": "每次从目前范围完全随机抽一部，可能连续抽到同一部",
+  "每部嵌封面縮圖的 Excel，檔案較大": "每部嵌封面缩图的 Excel，档案较大",
+  "清空洗牌佇列，下次隨機重新洗牌": "清空洗牌队列，下次随机重新洗牌",
+  "清除": "清除",
+  "番號與標題的純文字清單": "番号与标题的纯文字清单",
+  "管理資料夾": "管理资料夹",
+  "系統": "系统",
+  "純資料 Excel，不含圖片": "纯数据 Excel，不含图片",
+  "自動備份檔案／資料夾、提醒開關與上次備份時間": "自动备份档案／资料夹、提醒开关与上次备份时间",
+  "表格格式，適合自己再加工分析": "表格格式，适合自己再加工分析",
+  "補抓未分類": "补抓未分类",
+  "補抓標籤": "补抓标签",
+  "資料夾、分類維護、備份與儲存診斷": "资料夹、分类维护、备份与储存诊断",
+  "載入更多": "载入更多",
+  "逐部抓站方女優與標籤補齊分類資料（單線慢速，約 2 秒一部）": "逐部抓站方女优与标签补齐分类数据（单线慢速，约 2 秒一部）",
+  "重洗佇列": "重洗队列",
+  "關閉": "关闭",
+  "關閉新介面，篩選狀態會保存（Esc）": "关闭新介面，筛选状态会保存（Esc）",
+  "隨機播放模式，選項各有說明": "随机播放模式，选项各有说明",
+  "隨機播放（目前範圍）": "随机播放（目前范围）",
+  "隨機：洗牌佇列": "随机：洗牌队列",
+  "隨機：等級加權": "随机：等级加权",
+  "隨機：純隨機": "随机：纯随机",
+  "驗證解析（3部）": "验证解析（3部）",
+  "介面語言": "介面语言",
+  "掃描全部收藏並匯出": "扫描全部收藏并导出",
+  "開啟新介面": "开启新介面",
+  "同步收藏": "同步收藏",
+  "隨機播放": "随机播放",
+  "更多工具": "更多工具",
+  "更多工具 ▾": "更多工具 ▾",
+  "收藏增強": "收藏增强",
+  "尚未掃描": "尚未扫描",
+  "回到收藏介面": "回到收藏介面",
+  "下一部隨機": "下一部随机",
+  "上一部": "上一部",
+  "收藏隨機播放": "收藏随机播放",
+  "播完自動下一部隨機（best-effort）": "播完自动下一部随机（best-effort）",
+  "複製番號": "复制番号",
+  "已複製": "已复制",
+  "新分頁": "新分页",
+  "編輯歸類": "编辑归类",
+  "資料夾": "资料夹",
+  "觀看": "观看",
+  "愛心": "爱心",
+  "全部女優": "全部女优",
+  "女優：未分類 ▾": "女优：未分类 ▾",
+  "標籤：未抓取 ▾": "标签：未抓取 ▾",
+  "工具": "工具",
+  "匯入／匯出": "导入／导出",
+  "目前篩選範圍沒有收藏，請放寬搜尋或篩選條件。": "目前筛选范围没有收藏，请放宽搜索或筛选条件。",
+  "尚無本機收藏資料。\n請用右上「匯入／匯出 → 匯入 JSON」還原備份，或關閉新介面後按「掃描全部收藏並匯出」。": "尚无本机收藏数据。\n请用右上「导入／导出 → 导入 JSON」还原备份，或关闭新介面后按「扫描全部收藏并导出」。"
+} };
+  Object.assign(I18N.en, {"目前範圍 {a} / 全部 {b} 部": "Showing {a} / {b} total", "已評級 {n} 部": "{n} rated", "（平均 {n} 星）": " (avg {n} stars)", "總片長約 {n} 小時": "~{n} hours total", "標籤已抓 {a} / {b} 部": "tags fetched {a} / {b}", "；洗牌佇列剩餘 {a} / {b}": "; shuffle queue {a} / {b} left", "；有 {n} 部缺封面": "; {n} missing covers", "；觀看/愛心數為舊解析值，請重新整理收藏頁觸發自動修復掃描": "; views/hearts are stale parses — refresh the favourites page to trigger the repair scan", "。喜愛等級只存在本機瀏覽器，請定期匯出 JSON 備份；點卡片前往站方播放頁。": ". Ratings live only in this browser; export a JSON backup regularly. Click a card to open its page.", "載入更多（已顯示 {a} / {b}）": "Load more (showing {a} / {b})", "本機已存 {n} 部": "{n} stored locally", "（未掃完）": " (scan incomplete)", "診斷計數": "Count diagnostics", "偵測預覽格式": "Detect preview format", "清除本機資料": "Clear local data", "檢查本頁卡片觀看／愛心數解析是否正確（回報問題用）": "Check views/hearts parsing on this page (for bug reports)", "檢查本頁封面 hover 預覽網址格式（回報問題用）": "Check hover preview URL format on this page (for bug reports)", "刪除本機收藏快取、評級與分類（雙重確認，站方收藏不受影響）": "Delete local cache, ratings and classification (double confirmation; site favourites unaffected)", "逐頁掃描全部收藏存到本機，完成後可匯出": "Scan all favourites page by page into local storage, then export", "開啟收藏整理介面：搜尋、篩選、評級、分類": "Open the collection interface: search, filter, rate, classify", "同步站方新收藏；若本機比站方多，會提示檢查取消收藏": "Sync new site favourites; warns if local count exceeds the site's", "從本機收藏隨機抽一部播放": "Play a random local favourite", "站方頁面診斷與清除本機資料": "Site-page diagnostics and clear local data", "開啟收藏整理介面": "Open the collection interface", "依隨機模式與目前範圍抽下一部（快捷鍵 N）": "Next random by mode and scope (N)", "回到隨機播放歷史的上一部（快捷鍵 P）": "Back to the previous random pick (P)", "手動補／刪這部的女優名與標籤": "Manually add/remove this video's actress names and tags", "關閉新介面，篩選狀態會保存": "Close; filter state is kept", "女優：{name} ▾": "Actress: {name} ▾", "・多人共演": " · multi-actress", "（依女優篩選）": " (actress filter)", "標籤：{name} ▾": "Tags: {name} ▾", "已選標籤：{name}": "Selected tags: {name}", "{name} 等 {n} 個": "{name} +{n} more", "{n} 星（再點一次取消評級）": "{n} stars (click again to clear)"});
+  Object.assign(I18N['zh-CN'], {"目前範圍 {a} / 全部 {b} 部": "目前范围 {a} / 全部 {b} 部", "已評級 {n} 部": "已评级 {n} 部", "（平均 {n} 星）": "（平均 {n} 星）", "總片長約 {n} 小時": "总片长约 {n} 小时", "標籤已抓 {a} / {b} 部": "标签已抓 {a} / {b} 部", "；洗牌佇列剩餘 {a} / {b}": "；洗牌队列剩余 {a} / {b}", "；有 {n} 部缺封面": "；有 {n} 部缺封面", "；觀看/愛心數為舊解析值，請重新整理收藏頁觸發自動修復掃描": "；观看/爱心数为旧解析值，请重新整理收藏页触发自动修复扫描", "。喜愛等級只存在本機瀏覽器，請定期匯出 JSON 備份；點卡片前往站方播放頁。": "。喜爱等级只存在本机浏览器，请定期导出 JSON 备份；点卡片前往站方播放页。", "載入更多（已顯示 {a} / {b}）": "载入更多（已显示 {a} / {b}）", "本機已存 {n} 部": "本机已存 {n} 部", "（未掃完）": "（未扫完）", "診斷計數": "诊断计数", "偵測預覽格式": "侦测预览格式", "清除本機資料": "清除本机数据", "檢查本頁卡片觀看／愛心數解析是否正確（回報問題用）": "检查本页卡片观看／爱心数解析是否正确（回报问题用）", "檢查本頁封面 hover 預覽網址格式（回報問題用）": "检查本页封面 hover 预览网址格式（回报问题用）", "刪除本機收藏快取、評級與分類（雙重確認，站方收藏不受影響）": "删除本机收藏快取、评级与分类（双重确认，站方收藏不受影响）", "逐頁掃描全部收藏存到本機，完成後可匯出": "逐页扫描全部收藏存到本机，完成后可导出", "開啟收藏整理介面：搜尋、篩選、評級、分類": "开启收藏整理介面：搜索、筛选、评级、分类", "同步站方新收藏；若本機比站方多，會提示檢查取消收藏": "同步站方新收藏；若本机比站方多，会提示检查取消收藏", "從本機收藏隨機抽一部播放": "从本机收藏随机抽一部播放", "站方頁面診斷與清除本機資料": "站方页面诊断与清除本机数据", "開啟收藏整理介面": "开启收藏整理介面", "依隨機模式與目前範圍抽下一部（快捷鍵 N）": "依随机模式与目前范围抽下一部（快捷键 N）", "回到隨機播放歷史的上一部（快捷鍵 P）": "回到随机播放历史的上一部（快捷键 P）", "手動補／刪這部的女優名與標籤": "手动补／删这部的女优名与标签", "關閉新介面，篩選狀態會保存": "关闭新介面，筛选状态会保存", "女優：{name} ▾": "女优：{name} ▾", "・多人共演": "・多人共演", "（依女優篩選）": "（依女优筛选）", "標籤：{name} ▾": "标签：{name} ▾", "已選標籤：{name}": "已选标签：{name}", "{name} 等 {n} 個": "{name} 等 {n} 个", "{n} 星（再點一次取消評級）": "{n} 星（再点一次取消评级）"});
+  var currentLang = null;
+  function getLang() {
+    if (currentLang) return currentLang;
+    var saved = null;
+    try { saved = getRaw('jfp_lang'); } catch (e) {}
+    if (saved === 'zh-TW' || saved === 'zh-CN' || saved === 'en') {
+      currentLang = saved;
+    } else {
+      var nav = (navigator.language || '').toLowerCase();
+      currentLang = nav.indexOf('zh-cn') === 0 || nav.indexOf('zh-sg') === 0
+        ? 'zh-CN'
+        : nav.indexOf('zh') === 0 ? 'zh-TW' : 'en';
+    }
+    return currentLang;
+  }
+  function setLang(lang) {
+    currentLang = lang;
+    try { setRaw('jfp_lang', lang); } catch (e) {}
+  }
+  function t(zh) {
+    var lang = getLang();
+    if (lang === 'zh-TW') return zh;
+    var dict = I18N[lang] || {};
+    return dict[zh] || zh;
+  }
+  // 帶參數模板：t('目前範圍 {a} / 全部 {b} 部', {a:1,b:2})，字典以繁中模板為 key
+  function tf(zh, vars) {
+    var out = t(zh);
+    Object.keys(vars || {}).forEach(function (k) {
+      out = out.split('{' + k + '}').join(String(vars[k]));
+    });
+    return out;
+  }
+
   var BUTTON_TIPS = {
     '掃描全部收藏並匯出': '逐頁掃描全部收藏存到本機，完成後可匯出',
     '開啟新介面': '開啟收藏整理介面：搜尋、篩選、評級、分類',
@@ -2679,11 +2961,11 @@
     var tip = BUTTON_TIPS[label] ||
       (label.indexOf('啟用自動備份') === 0
         ? '選一個檔案，之後有新收藏自動寫入 JSON 備份' : null);
-    if (tip) btn.setAttribute('data-tip', tip);
+    if (tip) btn.setAttribute('data-tip', t(tip));
     return btn;
   }
   function scanButton(label, cls, onClick) {
-    var b = el('button', 'jfp-btn' + (cls ? ' ' + cls : ''), label);
+    var b = el('button', 'jfp-btn' + (cls ? ' ' + cls : ''), t(label));
     applyButtonTip(b);
     b.addEventListener('click', onClick);
     return b;
@@ -3490,7 +3772,7 @@
     for (var i = 1; i <= 5; i++) {
       (function (value) {
         var star = el('button', 'jfp-star' + (value <= current ? ' on' : ''), '★');
-        star.setAttribute('data-tip', value + ' 星（再點一次取消評級）');
+        star.setAttribute('data-tip', tf('{n} 星（再點一次取消評級）', { n: value }));
         star.addEventListener('click', function (ev) {
           ev.stopPropagation();
           var now = getRatings()[slug] || 0;
@@ -4845,97 +5127,100 @@
     var overlay = el('div', 'jfp-overlay');
     overlay.innerHTML =
       '<div class="jfp-ov-head"><div class="jfp-head-inner">' +
-      '<div class="jfp-title-row"><h2>我的收藏</h2>' +
+      '<div class="jfp-title-row"><h2>' + t("我的收藏") + '</h2>' +
       '<span style="color:#8b8b93;font-size:12px">Jable Favourites Plus v' +
       SCRIPT_VERSION + '</span><div class="jfp-meta"></div></div>' +
       '<div class="jfp-controls">' +
-      '<input type="search" class="jfp-q" placeholder="在收藏內搜尋番號或標題…">' +
+      '<input type="search" class="jfp-q" placeholder="' + t("在收藏內搜尋番號或標題…") + '">' +
       '<select class="jfp-rating-filter">' +
-      '<option value="all">全部等級</option><option value="rated">已評級</option>' +
-      '<option value="unrated">未評級</option>' +
-      '<option value="exact5">5 星</option><option value="exact4">4 星</option>' +
-      '<option value="exact3">3 星</option><option value="exact2">2 星</option>' +
-      '<option value="exact1">1 星</option></select>' +
+      '<option value="all">' + t("全部等級") + '</option><option value="rated">' + t("已評級") + '</option>' +
+      '<option value="unrated">' + t("未評級") + '</option>' +
+      '<option value="exact5">' + t("5 星") + '</option><option value="exact4">' + t("4 星") + '</option>' +
+      '<option value="exact3">' + t("3 星") + '</option><option value="exact2">' + t("2 星") + '</option>' +
+      '<option value="exact1">' + t("1 星") + '</option></select>' +
       '<select class="jfp-sort">' +
-      '<option value="rating">依喜愛等級（高→低）</option><option value="ratingAsc">依喜愛等級（低→高）</option>' +
-      '<option value="original">原始收藏順序</option>' +
-      '<option value="title">依標題</option><option value="code">依番號</option>' +
-      '<option value="views">依觀看數（高→低）</option><option value="viewsAsc">依觀看數（低→高）</option>' +
-      '<option value="hearts">依愛心數（高→低）</option><option value="heartsAsc">依愛心數（低→高）</option>' +
-      '<option value="duration">依片長（長→短）</option><option value="durationAsc">依片長（短→長）</option></select>' +
+      '<option value="rating">' + t("依喜愛等級（高→低）") + '</option><option value="ratingAsc">' + t("依喜愛等級（低→高）") + '</option>' +
+      '<option value="original">' + t("原始收藏順序") + '</option>' +
+      '<option value="title">' + t("依標題") + '</option><option value="code">' + t("依番號") + '</option>' +
+      '<option value="views">' + t("依觀看數（高→低）") + '</option><option value="viewsAsc">' + t("依觀看數（低→高）") + '</option>' +
+      '<option value="hearts">' + t("依愛心數（高→低）") + '</option><option value="heartsAsc">' + t("依愛心數（低→高）") + '</option>' +
+      '<option value="duration">' + t("依片長（長→短）") + '</option><option value="durationAsc">' + t("依片長（短→長）") + '</option></select>' +
       '<select class="jfp-dur-filter">' +
-      '<option value="all">全部片長</option><option value="lt60">1 小時內</option>' +
-      '<option value="60to120">1–2 小時</option><option value="120to180">2–3 小時</option>' +
-      '<option value="gt180">3 小時以上</option></select>' +
-      '<select class="jfp-folder-filter"><option value="all">全部資料夾</option></select>' +
+      '<option value="all">' + t("全部片長") + '</option><option value="lt60">' + t("1 小時內") + '</option>' +
+      '<option value="60to120">' + t("1–2 小時") + '</option><option value="120to180">' + t("2–3 小時") + '</option>' +
+      '<option value="gt180">' + t("3 小時以上") + '</option></select>' +
+      '<select class="jfp-folder-filter"><option value="all">' + t("全部資料夾") + '</option></select>' +
       '<div class="jfp-actress-wrap">' +
-      '<button type="button" class="jfp-btn jfp-actress-btn" data-tip="依女優篩選收藏">全部女優 ▾</button>' +
+      '<button type="button" class="jfp-btn jfp-actress-btn" data-tip="' + t("依女優篩選收藏") + '">' + t("全部女優 ▾") + '</button>' +
       '<div class="jfp-actress-panel" style="display:none">' +
-      '<input type="search" class="jfp-tag-search jfp-actress-search" placeholder="搜尋女優…">' +
+      '<input type="search" class="jfp-tag-search jfp-actress-search" placeholder="' + t("搜尋女優…") + '">' +
       '<label class="jfp-tag-row"><input type="checkbox" class="jfp-multi-only">' +
-      '<span class="jfp-tag-name">只看多人共演（2 位以上）</span>' +
+      '<span class="jfp-tag-name">' + t("只看多人共演（2 位以上）") + '</span>' +
       '<span class="jfp-tag-count jfp-multi-count"></span></label>' +
       '<div class="jfp-actress-list"></div>' +
       '</div></div>' +
       '<div class="jfp-tag-wrap">' +
-      '<button type="button" class="jfp-btn jfp-tag-btn" data-tip="依站方標籤篩選，可多選（AND）">標籤（全部）▾</button>' +
+      '<button type="button" class="jfp-btn jfp-tag-btn" data-tip="' + t("依站方標籤篩選，可多選（AND）") + '">' + t("標籤（全部）▾") + '</button>' +
       '<div class="jfp-tag-panel" style="display:none">' +
-      '<div class="jfp-tag-head"><span>同時擁有全部勾選標籤（AND）</span>' +
-      '<button type="button" class="jfp-btn small jfp-tag-clear">清除</button></div>' +
-      '<input type="search" class="jfp-tag-search" placeholder="搜尋標籤…">' +
+      '<div class="jfp-tag-head"><span>' + t("同時擁有全部勾選標籤（AND）") + '</span>' +
+      '<button type="button" class="jfp-btn small jfp-tag-clear">' + t("清除") + '</button></div>' +
+      '<input type="search" class="jfp-tag-search" placeholder="' + t("搜尋標籤…") + '">' +
       '<label class="jfp-tag-row"><input type="checkbox" class="jfp-tag-none">' +
-      '<span class="jfp-tag-name">未分類／未抓取</span></label>' +
+      '<span class="jfp-tag-name">' + t("未分類／未抓取") + '</span></label>' +
       '<div class="jfp-tag-list"></div>' +
       '</div></div>' +
-      '<select class="jfp-cols" title="每列卡片數（3／4／5 欄）">' +
-      '<option value="3">3 欄</option><option value="4">4 欄</option><option value="5">5 欄</option></select>' +
+      '<select class="jfp-cols" title="' + t("每列卡片數（3／4／5 欄）") + '">' +
+      '<option value="3">' + t("3 欄") + '</option><option value="4">' + t("4 欄") + '</option><option value="5">' + t("5 欄") + '</option></select>' +
       '</div>' +
       '<div class="jfp-actions">' +
-      '<select class="jfp-mode" title="隨機播放模式，選項各有說明">' +
-      '<option value="shuffle" title="把目前範圍洗牌排隊，依序播完一輪才重洗，不會短期重複">隨機：洗牌佇列</option>' +
-      '<option value="pure" title="每次從目前範圍完全隨機抽一部，可能連續抽到同一部">隨機：純隨機</option>' +
-      '<option value="weighted" title="依星級加權抽選：星級越高越容易被抽到，未評級權重最低">隨機：等級加權</option></select>' +
-      '<button class="jfp-btn primary jfp-random" data-tip="依目前篩選範圍與隨機模式抽一部（快捷鍵 R）">隨機播放（目前範圍）</button>' +
-      '<button class="jfp-btn jfp-reshuffle" data-tip="清空洗牌佇列，下次隨機重新洗牌">重洗佇列</button>' +
-      '<select class="jfp-tools-menu" title="資料夾、分類維護、備份與儲存診斷">' +
-      '<option value="">工具 ▾</option>' +
-      '<optgroup label="收藏管理">' +
-      '<option value="folders" title="建立、改名、刪除資料夾，把收藏分類歸檔">管理資料夾</option>' +
-      '<option value="unfav" title="完整掃描站方收藏，列出已取消收藏但本機還留著的，確認後才移除">檢查取消收藏</option>' +
+      '<select class="jfp-mode" title="' + t("隨機播放模式，選項各有說明") + '">' +
+      '<option value="shuffle" title="' + t("把目前範圍洗牌排隊，依序播完一輪才重洗，不會短期重複") + '">' + t("隨機：洗牌佇列") + '</option>' +
+      '<option value="pure" title="' + t("每次從目前範圍完全隨機抽一部，可能連續抽到同一部") + '">' + t("隨機：純隨機") + '</option>' +
+      '<option value="weighted" title="' + t("依星級加權抽選：星級越高越容易被抽到，未評級權重最低") + '">' + t("隨機：等級加權") + '</option></select>' +
+      '<button class="jfp-btn primary jfp-random" data-tip="' + t("依目前篩選範圍與隨機模式抽一部（快捷鍵 R）") + '">' + t("隨機播放（目前範圍）") + '</button>' +
+      '<button class="jfp-btn jfp-reshuffle" data-tip="' + t("清空洗牌佇列，下次隨機重新洗牌") + '">' + t("重洗佇列") + '</button>' +
+      '<select class="jfp-tools-menu" title="' + t("資料夾、分類維護、備份與儲存診斷") + '">' +
+      '<option value="">' + t("工具 ▾") + '</option>' +
+      '<optgroup label="' + t("收藏管理") + '">' +
+      '<option value="folders" title="' + t("建立、改名、刪除資料夾，把收藏分類歸檔") + '">' + t("管理資料夾") + '</option>' +
+      '<option value="unfav" title="' + t("完整掃描站方收藏，列出已取消收藏但本機還留著的，確認後才移除") + '">' + t("檢查取消收藏") + '</option>' +
       '</optgroup>' +
-      '<optgroup label="分類維護">' +
-      '<option value="fetch-meta" title="逐部抓站方女優與標籤補齊分類資料（單線慢速，約 2 秒一部）">補抓標籤</option>' +
-      '<option value="refetch-none" title="只補抓還沒有女優／標籤資料的收藏，不重抓已有的">補抓未分類</option>' +
-      '<option value="repair" title="到女優頁重新抓取正確全名，修掉截斷或誤抓的名字">修復女優名</option>' +
-      '<option value="audit" title="檢查同名不同人、缺名、疑似錯誤 ID 等分類問題">女優稽核</option>' +
+      '<optgroup label="' + t("分類維護") + '">' +
+      '<option value="fetch-meta" title="' + t("逐部抓站方女優與標籤補齊分類資料（單線慢速，約 2 秒一部）") + '">' + t("補抓標籤") + '</option>' +
+      '<option value="refetch-none" title="' + t("只補抓還沒有女優／標籤資料的收藏，不重抓已有的") + '">' + t("補抓未分類") + '</option>' +
+      '<option value="repair" title="' + t("到女優頁重新抓取正確全名，修掉截斷或誤抓的名字") + '">' + t("修復女優名") + '</option>' +
+      '<option value="audit" title="' + t("檢查同名不同人、缺名、疑似錯誤 ID 等分類問題") + '">' + t("女優稽核") + '</option>' +
       '</optgroup>' +
-      '<optgroup label="系統">' +
-      '<option value="backup" title="自動備份檔案／資料夾、提醒開關與上次備份時間">備份設定</option>' +
-      '<option value="storage" title="查看 localStorage 與 GM 儲存各鍵大小、一致狀態與遷移階段">儲存診斷</option>' +
-      '<option value="verify" title="抽 3 部重新解析女優／標籤，跟本機存檔比對是否一致">驗證解析（3部）</option>' +
+      '<optgroup label="' + t("系統") + '">' +
+      '<option value="backup" title="' + t("自動備份檔案／資料夾、提醒開關與上次備份時間") + '">' + t("備份設定") + '</option>' +
+      '<option value="storage" title="' + t("查看 localStorage 與 GM 儲存各鍵大小、一致狀態與遷移階段") + '">' + t("儲存診斷") + '</option>' +
+      '<option value="verify" title="' + t("抽 3 部重新解析女優／標籤，跟本機存檔比對是否一致") + '">' + t("驗證解析（3部）") + '</option>' +
       '</optgroup>' +
       '</select>' +
       '<span class="jfp-spacer"></span>' +
-      '<select class="jfp-io-menu" title="匯出 Excel/CSV/JSON/TXT/圖片包，或匯入 JSON 備份">' +
-      '<option value="">匯入／匯出 ▾</option>' +
-      '<optgroup label="匯出">' +
-      '<option value="xlsx-img" title="每部嵌封面縮圖的 Excel，檔案較大">Excel（含圖片）</option>' +
-      '<option value="xlsx" title="純資料 Excel，不含圖片">Excel</option>' +
-      '<option value="json" title="完整備份：收藏、評級、資料夾與分類，可匯入還原">JSON 備份</option>' +
-      '<option value="csv" title="表格格式，適合自己再加工分析">CSV</option>' +
-      '<option value="txt" title="番號與標題的純文字清單">TXT</option>' +
-      '<option value="zip" title="把全部封面縮圖打包下載">圖片包 ZIP</option>' +
+      '<select class="jfp-io-menu" title="' + t("匯出 Excel/CSV/JSON/TXT/圖片包，或匯入 JSON 備份") + '">' +
+      '<option value="">' + t("匯入／匯出 ▾") + '</option>' +
+      '<optgroup label="' + t("匯出") + '">' +
+      '<option value="xlsx-img" title="' + t("每部嵌封面縮圖的 Excel，檔案較大") + '">' + t("Excel（含圖片）") + '</option>' +
+      '<option value="xlsx" title="' + t("純資料 Excel，不含圖片") + '">Excel</option>' +
+      '<option value="json" title="' + t("完整備份：收藏、評級、資料夾與分類，可匯入還原") + '">' + t("JSON 備份") + '</option>' +
+      '<option value="csv" title="' + t("表格格式，適合自己再加工分析") + '">CSV</option>' +
+      '<option value="txt" title="' + t("番號與標題的純文字清單") + '">TXT</option>' +
+      '<option value="zip" title="' + t("把全部封面縮圖打包下載") + '">' + t("圖片包 ZIP") + '</option>' +
       '</optgroup>' +
-      '<optgroup label="匯入">' +
-      '<option value="import" title="合併 JSON 備份的評級、資料夾與分類資料">匯入 JSON</option>' +
+      '<optgroup label="' + t("匯入") + '">' +
+      '<option value="import" title="' + t("合併 JSON 備份的評級、資料夾與分類資料") + '">' + t("匯入 JSON") + '</option>' +
       '</optgroup>' +
       '</select>' +
       '<input type="file" class="jfp-import-file" accept="application/json,.json" style="display:none">' +
-      '<button class="jfp-btn small jfp-close" data-tip="關閉新介面，篩選狀態會保存（Esc）">關閉</button>' +
+      '<select class="jfp-lang" title="' + t("介面語言") + '">' +
+      '<option value="zh-TW">繁體中文</option><option value="zh-CN">简体中文</option>' +
+      '<option value="en">English</option></select>' +
+      '<button class="jfp-btn small jfp-close" data-tip="' + t("關閉新介面，篩選狀態會保存（Esc）") + '">' + t("關閉") + '</button>' +
       '</div>' +
       '</div></div>' +
       '<div class="jfp-grid"></div>' +
-      '<button class="jfp-btn jfp-loadmore">載入更多</button>';
+      '<button class="jfp-btn jfp-loadmore">' + t("載入更多") + '</button>';
     document.body.appendChild(overlay);
     document.body.style.overflow = 'hidden';
 
@@ -4958,7 +5243,7 @@
       var list = filteredItems();
       var queue = getQueue();
       var remainingText = overlayState.mode === 'shuffle' && queue.remaining
-        ? '；洗牌佇列剩餘 ' + queue.remaining.length + ' / ' + list.length
+        ? tf('；洗牌佇列剩餘 {a} / {b}', { a: queue.remaining.length, b: list.length })
         : '';
       var missingThumb = items.filter(function (it) { return !it.thumb; }).length;
       var ratingsAll = getRatings();
@@ -4969,26 +5254,26 @@
       var totalHours = Math.round(items.reduce(function (sum, it) {
         return sum + (it.durationSec || 0);
       }, 0) / 3600);
-      meta.textContent = '目前範圍 ' + list.length + ' / 全部 ' + items.length + ' 部' +
-        ' · 已評級 ' + ratedVals.length + ' 部' +
+      meta.textContent = tf('目前範圍 {a} / 全部 {b} 部', { a: list.length, b: items.length }) +
+        ' · ' + tf('已評級 {n} 部', { n: ratedVals.length }) +
         (ratedVals.length
-          ? '（平均 ' + (ratedVals.reduce(function (a, b) { return a + b; }, 0) / ratedVals.length).toFixed(1) + ' 星）'
+          ? tf('（平均 {n} 星）', { n: (ratedVals.reduce(function (a, b) { return a + b; }, 0) / ratedVals.length).toFixed(1) })
           : '') +
-        ' · 總片長約 ' + totalHours.toLocaleString() + ' 小時' +
-        ' · 標籤已抓 ' + items.filter(function (it) {
+        ' · ' + tf('總片長約 {n} 小時', { n: totalHours.toLocaleString() }) +
+        ' · ' + tf('標籤已抓 {a} / {b} 部', { a: items.filter(function (it) {
           var m = metaAll[it.slug];
           return m && m.v === 2 && m.tags && m.tags.length;
-        }).length + ' / ' + items.length + ' 部' + remainingText +
-        (missingThumb ? '；有 ' + missingThumb + ' 部缺封面' : '') +
-        (countsStale(items) ? '；觀看/愛心數為舊解析值，請重新整理收藏頁觸發自動修復掃描' : '') +
-        '。喜愛等級只存在本機瀏覽器，請定期匯出 JSON 備份；點卡片前往站方播放頁。';
+        }).length, b: items.length }) + remainingText +
+        (missingThumb ? tf('；有 {n} 部缺封面', { n: missingThumb }) : '') +
+        (countsStale(items) ? t('；觀看/愛心數為舊解析值，請重新整理收藏頁觸發自動修復掃描') : '') +
+        t('。喜愛等級只存在本機瀏覽器，請定期匯出 JSON 備份；點卡片前往站方播放頁。');
       grid.innerHTML = '';
       var frag = document.createDocumentFragment();
       list.slice(0, overlayState.shown).forEach(function (it) {
         var card = el('div', 'jfp-card');
         var sub = [];
-        if (it.views !== null && it.views !== undefined) sub.push('觀看 ' + it.views.toLocaleString());
-        if (it.hearts !== null && it.hearts !== undefined) sub.push('愛心 ' + it.hearts.toLocaleString());
+        if (it.views !== null && it.views !== undefined) sub.push(t('觀看') + ' ' + it.views.toLocaleString());
+        if (it.hearts !== null && it.hearts !== undefined) sub.push(t('愛心') + ' ' + it.hearts.toLocaleString());
         card.innerHTML =
           '<div class="jfp-thumb" style="background:' + thumbGradient(it.slug) + '">' +
           (it.thumb
@@ -5017,19 +5302,19 @@
         starWrap.style.alignItems = 'center';
         starWrap.appendChild(starRow(it.slug, render, ratingsAll));
         var tools = el('div', 'jfp-card-tools');
-        var copyBtn = el('button', 'jfp-tool', '複製番號');
+        var copyBtn = el('button', 'jfp-tool', t('複製番號'));
         copyBtn.addEventListener('click', function (ev) {
           ev.stopPropagation();
           if (navigator.clipboard) navigator.clipboard.writeText(it.code);
-          copyBtn.textContent = '已複製';
-          setTimeout(function () { copyBtn.textContent = '複製番號'; }, 1200);
+          copyBtn.textContent = t('已複製');
+          setTimeout(function () { copyBtn.textContent = t('複製番號'); }, 1200);
         });
-        var openBtn = el('button', 'jfp-tool', '新分頁');
+        var openBtn = el('button', 'jfp-tool', t('新分頁'));
         openBtn.addEventListener('click', function (ev) {
           ev.stopPropagation();
           window.open(it.url, '_blank');
         });
-        var editBtn = el('button', 'jfp-tool', '編輯歸類');
+        var editBtn = el('button', 'jfp-tool', t('編輯歸類'));
         editBtn.addEventListener('click', function (ev) {
           ev.stopPropagation();
           var st = overlay.scrollTop;
@@ -5039,7 +5324,7 @@
             overlay.scrollTop = st;
           });
         });
-        var folderBtn = el('button', 'jfp-tool', '資料夾');
+        var folderBtn = el('button', 'jfp-tool', t('資料夾'));
         folderBtn.addEventListener('click', function (ev) {
           ev.stopPropagation();
           folderAssignModal(it, function () { refreshFilterOptions(); render(); });
@@ -5054,14 +5339,13 @@
       });
       grid.appendChild(frag);
       if (!list.length) {
-        grid.appendChild(el('div', 'jfp-empty', items.length
+        grid.appendChild(el('div', 'jfp-empty', t(items.length
           ? '目前篩選範圍沒有收藏，請放寬搜尋或篩選條件。'
-          : '尚無本機收藏資料。\n請用右上「匯入／匯出 → 匯入 JSON」還原備份，' +
-            '或關閉新介面後按「掃描全部收藏並匯出」。'));
+          : '尚無本機收藏資料。\n請用右上「匯入／匯出 → 匯入 JSON」還原備份，或關閉新介面後按「掃描全部收藏並匯出」。')));
       }
       loadMore.style.display = list.length > overlayState.shown ? 'block' : 'none';
-      loadMore.textContent = '載入更多（已顯示 ' + Math.min(overlayState.shown, list.length) +
-        ' / ' + list.length + '）';
+      loadMore.textContent = tf('載入更多（已顯示 {a} / {b}）',
+        { a: Math.min(overlayState.shown, list.length), b: list.length });
     }
 
     var actressEntriesList = [];
@@ -5081,8 +5365,8 @@
       overlay.querySelector('.jfp-multi-count').textContent = '（' + multiCount + '）';
       overlay.querySelector('.jfp-multi-only').checked = !!overlayState.multiOnly;
       var rows = [
-        { value: 'all', label: '全部女優', count: items.length },
-        { value: '__none', label: '未分類／未抓取', count: noneCount }
+        { value: 'all', label: t('全部女優'), count: items.length },
+        { value: '__none', label: t('未分類／未抓取'), count: noneCount }
       ].concat(actressEntriesList);
       overlay.querySelector('.jfp-actress-list').innerHTML = rows.map(function (e) {
         var selected = overlayState.actressFilter === e.value ? ' selected' : '';
@@ -5096,22 +5380,22 @@
     function updateActressButton() {
       var btn = overlay.querySelector('.jfp-actress-btn');
       var cur = overlayState.actressFilter;
-      if (cur === 'all') btn.textContent = '全部女優 ▾';
-      else if (cur === '__none') btn.textContent = '女優：未分類 ▾';
+      if (cur === 'all') btn.textContent = t('全部女優 ▾');
+      else if (cur === '__none') btn.textContent = t('女優：未分類 ▾');
       else {
         var found = actressEntriesList.filter(function (e) {
           return e.value === cur;
         })[0];
-        btn.textContent = '女優：' + (found ? found.label
-          : cur.indexOf('name:') === 0 ? cur.slice(5) : cur) + ' ▾';
+        btn.textContent = tf('女優：{name} ▾', { name: found ? found.label
+          : cur.indexOf('name:') === 0 ? cur.slice(5) : cur });
       }
       if (overlayState.multiOnly) {
-        btn.textContent = btn.textContent.replace(/ ▾$/, '') + '・多人共演 ▾';
+        btn.textContent = btn.textContent.replace(/ ▾$/, '') + t('・多人共演') + ' ▾';
       }
       btn.removeAttribute('title');
       btn.setAttribute('data-tip', cur === 'all'
-        ? '依女優篩選收藏'
-        : btn.textContent.replace(/ ▾$/, '') + '（依女優篩選）');
+        ? t('依女優篩選收藏')
+        : btn.textContent.replace(/ ▾$/, '') + t('（依女優篩選）'));
       btn.classList.toggle('jfp-filter-active',
         cur !== 'all' || !!overlayState.multiOnly);
     }
@@ -5226,13 +5510,14 @@
     function updateTagButton() {
       var sel = overlayState.tagFilters;
       var btn = overlay.querySelector('.jfp-tag-btn');
-      btn.textContent = overlayState.tagNone ? '標籤：未抓取 ▾'
-        : !sel.length ? '標籤（全部）▾'
-        : '標籤：' + (sel.length <= 2 ? sel.join('＋') : sel[0] + ' 等 ' + sel.length + ' 個') + ' ▾';
+      btn.textContent = overlayState.tagNone ? t('標籤：未抓取 ▾')
+        : !sel.length ? t('標籤（全部）▾')
+        : tf('標籤：{name} ▾', { name: sel.length <= 2 ? sel.join('＋')
+            : tf('{name} 等 {n} 個', { name: sel[0], n: sel.length }) });
       btn.removeAttribute('title');
       btn.setAttribute('data-tip', sel.length
-        ? '已選標籤：' + sel.join('＋')
-        : '依站方標籤篩選，可多選（AND）');
+        ? tf('已選標籤：{name}', { name: sel.join('＋') })
+        : t('依站方標籤篩選，可多選（AND）'));
       btn.classList.toggle('jfp-filter-active',
         !!(sel.length || overlayState.tagNone));
       overlay.querySelector('.jfp-tag-none').checked = !!overlayState.tagNone;
@@ -5277,7 +5562,7 @@
     }
     refreshFilterOptions();
     ['.jfp-rating-filter', '.jfp-sort', '.jfp-dur-filter', '.jfp-cols',
-     '.jfp-mode', '.jfp-tools-menu', '.jfp-io-menu'].forEach(function (sel) {
+     '.jfp-mode', '.jfp-tools-menu', '.jfp-io-menu', '.jfp-lang'].forEach(function (sel) {
       enhanceSelect(overlay.querySelector(sel));
     });
     folderDropdown = enhanceSelect(overlay.querySelector('.jfp-folder-filter'));
@@ -5586,6 +5871,16 @@
     }
     document.addEventListener('keydown', onKey);
     overlay.querySelector('.jfp-close').addEventListener('click', closeOverlay);
+    var langSel = overlay.querySelector('.jfp-lang');
+    langSel.value = getLang();
+    langSel.addEventListener('change', function () {
+      setLang(langSel.value);
+      saveOverlayState(overlay.scrollTop);
+      overlay.remove();
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('click', onDocClick);
+      openOverlay();
+    });
     overlay.querySelectorAll('.jfp-btn').forEach(applyButtonTip);
     render();
     if (savedState && savedState.scrollTop) overlay.scrollTop = savedState.scrollTop;
@@ -5615,15 +5910,15 @@
     var items = getItems();
     var ds = getDataset();
     count.textContent = items.length
-      ? '本機已存 ' + items.length + ' 部' + (ds && !ds.complete ? '（未掃完）' : '')
-      : '尚未掃描';
+      ? tf('本機已存 {n} 部', { n: items.length }) + (ds && !ds.complete ? t('（未掃完）') : '')
+      : t('尚未掃描');
   }
 
   function initFavouritesPage() {
     injectStyles();
     if (document.querySelector('.jfp-toolbar')) return;
     var bar = el('div', 'jfp-toolbar');
-    bar.innerHTML = '<span class="jfp-brand">收藏增強 v' + SCRIPT_VERSION +
+    bar.innerHTML = '<span class="jfp-brand">' + t('收藏增強') + ' v' + SCRIPT_VERSION +
       '</span><span class="jfp-count"></span>';
     bar.appendChild(scanButton('掃描全部收藏並匯出', 'primary', startScanFlow));
     bar.appendChild(scanButton('開啟新介面', 'accent', openOverlay));
@@ -5788,9 +6083,9 @@
       ['清除本機資料', 'danger', clearLocalData,
         '刪除本機收藏快取、評級與分類（雙重確認，站方收藏不受影響）']
     ].forEach(function (entry) {
-      var row = el('button', 'jfp-dd-row' + (entry[1] ? ' ' + entry[1] : ''), entry[0]);
+      var row = el('button', 'jfp-dd-row' + (entry[1] ? ' ' + entry[1] : ''), t(entry[0]));
       row.type = 'button';
-      attachRowTip(row, entry[3]);
+      attachRowTip(row, t(entry[3]));
       row.addEventListener('click', function () {
         hideDropdownTips();
         morePanel.style.display = 'none';
@@ -5855,7 +6150,7 @@
     if (document.querySelector('.jfp-float')) return;
     var queue = getQueue();
     var panel = el('div', 'jfp-float');
-    panel.innerHTML = '<div class="jfp-float-title">收藏隨機播放 · ' + escapeHtml(deriveCode(slug)) + '</div>';
+    panel.innerHTML = '<div class="jfp-float-title">' + t('收藏隨機播放') + ' · ' + escapeHtml(deriveCode(slug)) + '</div>';
     var starsHolder = el('div');
     function renderStars() {
       starsHolder.innerHTML = '';
@@ -5882,7 +6177,7 @@
       var q = getQueue(); q.autoNext = checkbox.checked; saveQueue(q);
     });
     label.appendChild(checkbox);
-    label.appendChild(document.createTextNode('播完自動下一部隨機（best-effort）'));
+    label.appendChild(document.createTextNode(t('播完自動下一部隨機（best-effort）')));
     panel.appendChild(label);
     document.body.appendChild(panel);
 
