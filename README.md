@@ -4,6 +4,8 @@
 [![Version](https://img.shields.io/github/v/release/milochen0106/jable-favourites-plus)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
+**繁體中文** · **简体中文**：[README.zh-CN.md](README.zh-CN.md) · **English**：[README.en.md](README.en.md)
+
 替 Jable 會員收藏補上站方沒有的整理功能：**全量掃描、女優／標籤分類與稽核、搜尋篩選、五星評級、資料夾、多人共演篩選、隨機播放、hover 預覽、取消收藏檢查、多格式匯出、備份與儲存遷移**。資料全存本機，站方腳本讀不到。
 
 > 非官方工具，與 Jable 無關聯、未獲其背書。僅供已成年使用者整理自己帳號的收藏；請遵守站方服務條款與當地法律。
