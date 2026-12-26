@@ -10,7 +10,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.29.0
+// @version      1.30.0
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.29.0';
+    GM_info.script.version) || '1.30.0';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -117,7 +117,7 @@
 
   function buildCSV(items, ratings) {
     ratings = ratings || {};
-    var lines = ['番號,標題,連結,片長,觀看數,愛心數,喜愛等級'];
+    var lines = [[t('番號'), t('標題'), t('連結'), t('片長'), t('觀看數'), t('愛心數'), t('喜愛等級')].join(',')];
     items.forEach(function (it) {
       lines.push([
         csvEscape(it.code),
@@ -242,7 +242,7 @@
       return '<c r="' + ref + '"' + (style ? ' s="' + style + '"' : '') + '><v>' + Number(value) + '</v></c>';
     }
     var hasImages = !!(images && images.length);
-    var headers = ['番號', '縮圖', '標題', '連結', '片長', '觀看數', '愛心數', '喜愛等級', '縮圖連結'];
+    var headers = [t('番號'), t('縮圖'), t('標題'), t('連結'), t('片長'), t('觀看數'), t('愛心數'), t('喜愛等級'), t('縮圖連結')];
     var rows = [];
     rows.push('<row r="1" ht="24" customHeight="1">' + headers.map(function (h, i) {
       return inlineCell(colName(i) + '1', h, 1);
@@ -256,13 +256,13 @@
           ? '<c r="B' + r + '" s="3"><f>_xlfn.IMAGE(&quot;' + xmlEscape(it.thumb) + '&quot;)</f></c>'
           : '<c r="B' + r + '" s="3"/>') +
         inlineCell('C' + r, it.title, 2) +
-        '<c r="D' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + xmlEscape(it.url) + '&quot;,&quot;開啟&quot;)</f><v>開啟</v></c>' +
+        '<c r="D' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + xmlEscape(it.url) + '&quot;,&quot;' + t('開啟') + '&quot;)</f><v>' + t('開啟') + '</v></c>' +
         inlineCell('E' + r, it.duration || '', 3) +
         numCell('F' + r, it.views, 5) +
         numCell('G' + r, it.hearts, 5) +
         numCell('H' + r, rating, 3) +
         (it.thumb
-          ? '<c r="I' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + xmlEscape(it.thumb) + '&quot;,&quot;圖片&quot;)</f><v>圖片</v></c>'
+          ? '<c r="I' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + xmlEscape(it.thumb) + '&quot;,&quot;' + t('圖片') + '&quot;)</f><v>' + t('圖片') + '</v></c>'
           : '<c r="I' + r + '" s="3"/>') +
         '</row>');
     });
@@ -306,7 +306,7 @@
     var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-      '<sheets><sheet name="收藏" sheetId="1" r:id="rId1"/></sheets>' +
+      '<sheets><sheet name="' + t('收藏') + '" sheetId="1" r:id="rId1"/></sheets>' +
       '<calcPr fullCalcOnLoad="1"/></workbook>';
     var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -442,12 +442,12 @@
     return cleanActressName(entry && entry.name);
   }
   function actressDisplayName(entry) {
-    if (!entry) return '未解析女優';
+    if (!entry) return t('未解析女優');
     if (hasUsableActressName(entry)) return usableActressName(entry);
     if (isValidActressName(entry.name)) return cleanActressName(entry.name);
     var raw = String(entry.name || '').trim();
-    if (raw.length === 1) return raw + '（名稱未解析）';
-    return '未解析女優（' + String(entry.id || '').slice(0, 4) + '）';
+    if (raw.length === 1) return tf('{name}（名稱未解析）', { name: raw });
+    return tf('未解析女優（{id}）', { id: String(entry.id || '').slice(0, 4) });
   }
   // 從候選文字（og:title / title / h1-h3）挑出像姓名的一段；
   // 整串與分隔段都驗證，導覽文字（選片等）會被擋下，挑不到回 null。
@@ -532,51 +532,51 @@
   }
   function validateImportData(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      return '檔案內容不是有效的備份物件';
+      return t('檔案內容不是有效的備份物件');
     }
     if (data.items !== undefined) {
-      if (!Array.isArray(data.items)) return 'items 欄位格式錯誤';
-      if (data.items.length > 20000) return 'items 筆數異常（超過 20,000）';
+      if (!Array.isArray(data.items)) return t('items 欄位格式錯誤');
+      if (data.items.length > 20000) return t('items 筆數異常（超過 20,000）');
       for (var i = 0; i < data.items.length; i++) {
         var it = data.items[i];
         if (!it || typeof it !== 'object' ||
             typeof it.slug !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(it.slug)) {
-          return 'items 第 ' + (i + 1) + ' 筆 slug 格式錯誤';
+          return tf('items 第 {n} 筆 slug 格式錯誤', { n: i + 1 });
         }
         if (it.url !== undefined &&
             (typeof it.url !== 'string' ||
              !/^https:\/\/(www\.)?jable\.tv\/videos\//.test(it.url))) {
-          return 'items 第 ' + (i + 1) + ' 筆 url 不是站方影片網址';
+          return tf('items 第 {n} 筆 url 不是站方影片網址', { n: i + 1 });
         }
         if (it.thumb !== undefined && it.thumb !== null &&
             (typeof it.thumb !== 'string' ||
              !/^https:\/\/(assets-cdn|assets)\.jable\.tv\//.test(it.thumb))) {
-          return 'items 第 ' + (i + 1) + ' 筆縮圖網址不是站方 CDN';
+          return tf('items 第 {n} 筆縮圖網址不是站方 CDN', { n: i + 1 });
         }
         if (it.title !== undefined &&
             (typeof it.title !== 'string' || it.title.length > 500)) {
-          return 'items 第 ' + (i + 1) + ' 筆標題格式錯誤';
+          return tf('items 第 {n} 筆標題格式錯誤', { n: i + 1 });
         }
       }
     }
     if (data.ratings !== undefined &&
         (typeof data.ratings !== 'object' || data.ratings === null ||
          Array.isArray(data.ratings) || Object.keys(data.ratings).length > 20000)) {
-      return 'ratings 欄位格式錯誤';
+      return t('ratings 欄位格式錯誤');
     }
     if (data.folders !== undefined &&
         (!data.folders || typeof data.folders !== 'object' ||
          (data.folders.list !== undefined &&
           (!Array.isArray(data.folders.list) || data.folders.list.length > 500)))) {
-      return 'folders 欄位格式錯誤';
+      return t('folders 欄位格式錯誤');
     }
     if (data.meta !== undefined &&
         (typeof data.meta !== 'object' || data.meta === null ||
          Array.isArray(data.meta) || Object.keys(data.meta).length > 20000)) {
-      return 'meta 欄位格式錯誤';
+      return t('meta 欄位格式錯誤');
     }
     if (!data.items && !data.ratings && !data.folders && !data.meta) {
-      return '檔案裡沒有可匯入的資料（items/ratings/folders/meta 皆缺）';
+      return t('檔案裡沒有可匯入的資料（items/ratings/folders/meta 皆缺）');
     }
     return null;
   }
@@ -869,16 +869,16 @@
     if (readFromGM()) {
       var gmOk = writeGM(key, raw);
       if (localMirrorEnabled() && !writeLocal(key, raw)) {
-        warnMirrorOnce('localStorage 鏡像寫入失敗（可能配額不足），GM 儲存資料完整。請到工具→儲存診斷查看。');
+        warnMirrorOnce(t('localStorage 鏡像寫入失敗（可能配額不足），GM 儲存資料完整。請到工具→儲存診斷查看。'));
       }
       if (!gmOk) {
-        warnMirrorOnce('GM 儲存寫入失敗，資料可能未存入。請先匯出 JSON 備份，再到工具→儲存診斷查看。');
+        warnMirrorOnce(t('GM 儲存寫入失敗，資料可能未存入。請先匯出 JSON 備份，再到工具→儲存診斷查看。'));
       }
       return gmOk;
     }
     var localOk = writeLocal(key, raw);
     if (dualWriteEnabled() && !writeGM(key, raw)) {
-      warnMirrorOnce('GM 儲存鏡像寫入失敗，localStorage 資料仍完整。請到工具→儲存診斷查看。');
+      warnMirrorOnce(t('GM 儲存鏡像寫入失敗，localStorage 資料仍完整。請到工具→儲存診斷查看。'));
     }
     return localOk;
   }
@@ -902,7 +902,7 @@
           var otherValue = JSON.parse(otherRaw);
           writeBoth(key, otherRaw);
           jsonCache[key] = { raw: otherRaw, value: otherValue };
-          warnMirrorOnce('偵測到儲存資料損壞，已用另一份副本修復。建議匯出 JSON 備份確認。');
+          warnMirrorOnce(t('偵測到儲存資料損壞，已用另一份副本修復。建議匯出 JSON 備份確認。'));
           return otherValue;
         } catch (e2) {}
       }
@@ -918,7 +918,7 @@
     } else if (typeof document !== 'undefined' && !saveJSON._quotaWarned) {
       saveJSON._quotaWarned = true;
       setTimeout(function () {
-        toast('本機儲存空間不足，資料可能未存入。請先匯出 JSON 備份，再清除瀏覽器網站資料後匯入。');
+        toast(t('本機儲存空間不足，資料可能未存入。請先匯出 JSON 備份，再清除瀏覽器網站資料後匯入。'));
       }, 0);
     }
     return ok;
@@ -1082,33 +1082,34 @@
     var compared = compareStorageMaps(
       STORAGE_DATA_KEYS.concat([STORAGE_STATE_KEY]), snap.localMap, snap.gmMap);
     var statusText = {
-      'match': '一致', 'both-absent': '兩邊皆無', 'local-only': '僅 localStorage',
-      'gm-only': '僅 GM', 'mismatch': '不一致'
+      'match': t('一致'), 'both-absent': t('兩邊皆無'), 'local-only': t('僅 localStorage'),
+      'gm-only': t('僅 GM'), 'mismatch': t('不一致')
     };
     var lines = [
-      '儲存階段：' + (state.phase !== 'dual'
-        ? '尚未遷移（僅 localStorage）'
+      tf('儲存階段：{phase}', { phase: state.phase !== 'dual'
+        ? t('尚未遷移（僅 localStorage）')
         : state.readSource !== 'gm'
-          ? '雙寫中（讀 localStorage，鏡像 GM）'
+          ? t('雙寫中（讀 localStorage，鏡像 GM）')
           : state.localMirror === false
-            ? '僅 GM 儲存（localStorage 舊副本已清除）'
-            : '雙寫中（讀 GM 儲存，鏡像 localStorage）'),
-      'GM 儲存：' + (gmStorageAvailable() ? '可用' : '不可用（退回 localStorage）'),
-      '收藏 ' + getItems().length + ' 部 · 評級 ' +
-        Object.keys(getRatings()).length + ' 筆',
-      'localStorage 合計 ' + compared.summary.totalLocalBytes.toLocaleString() +
-        ' bytes · GM 合計 ' + compared.summary.totalGmBytes.toLocaleString() + ' bytes',
+            ? t('僅 GM 儲存（localStorage 舊副本已清除）')
+            : t('雙寫中（讀 GM 儲存，鏡像 localStorage）') }),
+      tf('GM 儲存：{state}', { state: gmStorageAvailable() ? t('可用') : t('不可用（退回 localStorage）') }),
+      tf('收藏 {a} 部 · 評級 {b} 筆', { a: getItems().length,
+        b: Object.keys(getRatings()).length }),
+      tf('localStorage 合計 {a} bytes · GM 合計 {b} bytes',
+        { a: compared.summary.totalLocalBytes.toLocaleString(),
+          b: compared.summary.totalGmBytes.toLocaleString() }),
       ''
     ];
     compared.rows.forEach(function (row) {
       var label = statusText[row.status];
       if (state.localMirror === false && row.status === 'gm-only') {
-        label = '僅 GM（預期）';
+        label = t('僅 GM（預期）');
       }
-      lines.push(row.key + '：' + label +
-        '（local ' + row.localBytes.toLocaleString() + ' / GM ' +
-        row.gmBytes.toLocaleString() + ' bytes' +
-        (row.localHash ? '，#' + row.localHash : '') + '）');
+      lines.push(tf('{key}：{label}（local {a} / GM {b} bytes{hash}）',
+        { key: row.key, label: label, a: row.localBytes.toLocaleString(),
+          b: row.gmBytes.toLocaleString(),
+          hash: row.localHash ? ', #' + row.localHash : '' }));
     });
     if (gmStorageAvailable() && typeof GM_listValues === 'function') {
       try {
@@ -1117,7 +1118,7 @@
         var extra = GM_listValues().filter(function (k) {
           return /^jfp_/.test(k) && !known[k];
         });
-        if (extra.length) lines.push('GM 另有未登記鍵 ' + extra.length + ' 個：' + extra.join('、'));
+        if (extra.length) lines.push(tf('GM 另有未登記鍵 {n} 個：{keys}', { n: extra.length, keys: extra.join('、') }));
       } catch (e) {}
     }
     return lines.join('\n');
@@ -1126,7 +1127,7 @@
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>儲存診斷</h2>' +
+    modal.innerHTML = '<h2>' + t('儲存診斷') + '</h2>' +
       '<p style="color:#8b8b93">Jable Favourites Plus v' + SCRIPT_VERSION + '</p>' +
       '<div class="jfp-diag" style="display:block;max-height:320px"></div>' +
       '<div class="jfp-row"></div>';
@@ -1134,7 +1135,7 @@
     var row = modal.querySelector('.jfp-row');
     var state = getStorageState();
     if (gmStorageAvailable() && state.phase !== 'dual') {
-      var startBtn = el('button', 'jfp-btn primary', '開始雙寫遷移');
+      var startBtn = el('button', 'jfp-btn primary', t('開始雙寫遷移'));
       startBtn.addEventListener('click', function () {
         back.remove();
         storageMigrationModal();
@@ -1142,34 +1143,34 @@
       row.appendChild(startBtn);
     }
     if (gmStorageAvailable() && state.phase === 'dual' && state.readSource !== 'gm') {
-      var switchBtn = el('button', 'jfp-btn primary', '切換讀取到 GM（第二階段）');
+      var switchBtn = el('button', 'jfp-btn primary', t('切換讀取到 GM（第二階段）'));
       switchBtn.addEventListener('click', function () {
         back.remove();
         storagePhaseBModal();
       });
       row.appendChild(switchBtn);
-      var reBtn = el('button', 'jfp-btn', '重新複製並驗證');
+      var reBtn = el('button', 'jfp-btn', t('重新複製並驗證'));
       reBtn.addEventListener('click', function () {
         var result = enableDualWrite();
         modal.querySelector('.jfp-diag').textContent = storageDiagnosticText();
         toast(result.ok
-          ? '驗證通過：' + result.summary.matched + ' 個鍵兩邊一致'
-          : '驗證未通過，localStorage 資料未更動');
+          ? tf('驗證通過：{n} 個鍵兩邊一致', { n: result.summary.matched })
+          : t('驗證未通過，localStorage 資料未更動'));
       });
       row.appendChild(reBtn);
     }
     if (gmStorageAvailable() && state.phase === 'dual' &&
         state.readSource === 'gm' && state.localMirror !== false) {
-      var syncBtn = el('button', 'jfp-btn', '以 GM 為準重新同步鏡像');
+      var syncBtn = el('button', 'jfp-btn', t('以 GM 為準重新同步鏡像'));
       syncBtn.addEventListener('click', function () {
         var result = copyGMToLocalAndVerify();
         modal.querySelector('.jfp-diag').textContent = storageDiagnosticText();
         toast(result.ok
-          ? '驗證通過：' + result.summary.matched + ' 個鍵兩邊一致'
-          : '同步未通過，GM 資料未更動');
+          ? tf('驗證通過：{n} 個鍵兩邊一致', { n: result.summary.matched })
+          : t('同步未通過，GM 資料未更動'));
       });
       row.appendChild(syncBtn);
-      var cleanBtn = el('button', 'jfp-btn primary', '清除 localStorage 舊副本（第三階段）');
+      var cleanBtn = el('button', 'jfp-btn primary', t('清除 localStorage 舊副本（第三階段）'));
       cleanBtn.addEventListener('click', function () {
         back.remove();
         storagePhaseCModal();
@@ -1178,18 +1179,18 @@
     }
     if (gmStorageAvailable() && state.phase === 'dual' &&
         state.readSource === 'gm' && state.localMirror === false) {
-      var restoreBtn = el('button', 'jfp-btn', '恢復 localStorage 鏡像');
+      var restoreBtn = el('button', 'jfp-btn', t('恢復 localStorage 鏡像'));
       restoreBtn.addEventListener('click', function () {
         var result = restoreLocalMirror();
         modal.querySelector('.jfp-diag').textContent = storageDiagnosticText();
-        toast(result.ok ? 'localStorage 鏡像已恢復並驗證一致' : '恢復未通過，GM 資料未更動');
+        toast(result.ok ? t('localStorage 鏡像已恢復並驗證一致') : t('恢復未通過，GM 資料未更動'));
       });
       row.appendChild(restoreBtn);
     }
-    var exportBtn = el('button', 'jfp-btn', '立即匯出 JSON 備份');
+    var exportBtn = el('button', 'jfp-btn', t('立即匯出 JSON 備份'));
     exportBtn.addEventListener('click', function () { exportAll('json'); });
     row.appendChild(exportBtn);
-    var closeBtn = el('button', 'jfp-btn', '關閉');
+    var closeBtn = el('button', 'jfp-btn', t('關閉'));
     closeBtn.addEventListener('click', function () { back.remove(); });
     row.appendChild(closeBtn);
     back.appendChild(modal);
@@ -1201,16 +1202,13 @@
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>儲存雙寫遷移（第一階段）</h2>' +
-      '<p>目前 ' + getItems().length + ' 部收藏與評級、資料夾、分類資料存在 ' +
-      'localStorage（約 5MB 上限，站方腳本也讀得到）。這一階段只把資料' +
-      '<b>複製一份</b>到 Tampermonkey 儲存並逐鍵驗證，之後每次寫入兩邊同步；' +
-      '讀取仍用 localStorage，行為不變，裝回舊版即可回滾，不會遺失資料。</p>' +
-      '<p>開始前請先匯出 JSON 備份並確認檔案已存好。</p>' +
+    modal.innerHTML = '<h2>' + t('儲存雙寫遷移（第一階段）') + '</h2>' +
+      '<p>' + tf('目前 {n} 部收藏與評級、資料夾、分類資料存在 localStorage（約 5MB 上限，站方腳本也讀得到）。這一階段只把資料<b>複製一份</b>到 Tampermonkey 儲存並逐鍵驗證，之後每次寫入兩邊同步；讀取仍用 localStorage，行為不變，裝回舊版即可回滾，不會遺失資料。', { n: getItems().length }) + '</p>' +
+      '<p>' + t('開始前請先匯出 JSON 備份並確認檔案已存好。') + '</p>' +
       '<div class="jfp-row">' +
-      '<button class="jfp-btn primary jfp-mig-export">1. 匯出 JSON 備份</button>' +
-      '<button class="jfp-btn jfp-mig-start" disabled>2. 備份已存好，開始複製並驗證</button>' +
-      '<button class="jfp-btn jfp-mig-later">稍後再說</button></div>' +
+      '<button class="jfp-btn primary jfp-mig-export">' + t('1. 匯出 JSON 備份') + '</button>' +
+      '<button class="jfp-btn jfp-mig-start" disabled>' + t('2. 備份已存好，開始複製並驗證') + '</button>' +
+      '<button class="jfp-btn jfp-mig-later">' + t('稍後再說') + '</button></div>' +
       '<div class="jfp-diag" style="display:none;margin-top:12px"></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
@@ -1229,28 +1227,26 @@
         delete jsonCache[STORAGE_STATE_KEY];
       } catch (e) {}
       back.remove();
-      toast('已延後儲存遷移，可隨時從工具→儲存診斷開始');
+      toast(t('已延後儲存遷移，可隨時從工具→儲存診斷開始'));
     });
     startBtn.addEventListener('click', function () {
       startBtn.disabled = true;
-      startBtn.textContent = '複製並驗證中…';
+      startBtn.textContent = t('複製並驗證中…');
       var result = enableDualWrite();
       var diag = modal.querySelector('.jfp-diag');
       diag.style.display = 'block';
       if (result.ok) {
-        diag.textContent = '驗證通過：' + result.summary.matched + ' 個鍵兩邊完全一致，' +
-          result.summary.bothAbsent + ' 個鍵兩邊皆無；合計 ' +
-          result.summary.totalGmBytes.toLocaleString() + ' bytes 已複製到 GM 儲存。' +
-          '收藏 ' + result.items + ' 部、評級 ' + result.ratings + ' 筆。' +
-          '之後寫入會雙寫，讀取仍以 localStorage 為準。';
-        startBtn.textContent = '雙寫已啟用';
-        modal.querySelector('.jfp-mig-later').textContent = '關閉';
+        diag.textContent = tf('驗證通過：{a} 個鍵兩邊完全一致，{b} 個鍵兩邊皆無；合計 {bytes} bytes 已複製到 GM 儲存。收藏 {items} 部、評級 {ratings} 筆。之後寫入會雙寫，讀取仍以 localStorage 為準。',
+          { a: result.summary.matched, b: result.summary.bothAbsent,
+            bytes: result.summary.totalGmBytes.toLocaleString(),
+            items: result.items, ratings: result.ratings });
+        startBtn.textContent = t('雙寫已啟用');
+        modal.querySelector('.jfp-mig-later').textContent = t('關閉');
       } else {
-        diag.textContent = '驗證未通過（' + (result.reason || '兩邊不一致') +
-          '），已維持僅 localStorage，資料未更動。請先確認 JSON 備份，' +
-          '再到工具→儲存診斷查看各鍵狀態。';
+        diag.textContent = tf('驗證未通過（{reason}），已維持僅 localStorage，資料未更動。請先確認 JSON 備份，再到工具→儲存診斷查看各鍵狀態。',
+          { reason: result.reason || t('兩邊不一致') });
         startBtn.disabled = false;
-        startBtn.textContent = '2. 備份已存好，開始複製並驗證';
+        startBtn.textContent = t('2. 備份已存好，開始複製並驗證');
       }
     });
   }
@@ -1260,16 +1256,13 @@
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>儲存遷移（第二階段：切換讀取）</h2>' +
-      '<p>雙寫已驗證通過。目前 ' + getItems().length + ' 部收藏讀取自 ' +
-      'localStorage。這一階段把讀取來源切到 Tampermonkey 儲存（站方腳本' +
-      '讀不到、容量大得多），localStorage 繼續同步鏡像；切換前會重新' +
-      '複製並逐鍵驗證，不一致就不切換、維持現況。</p>' +
-      '<p>開始前請先匯出 JSON 備份並確認檔案已存好。</p>' +
+    modal.innerHTML = '<h2>' + t('儲存遷移（第二階段：切換讀取）') + '</h2>' +
+      '<p>' + tf('雙寫已驗證通過。目前 {n} 部收藏讀取自 localStorage。這一階段把讀取來源切到 Tampermonkey 儲存（站方腳本讀不到、容量大得多），localStorage 繼續同步鏡像；切換前會重新複製並逐鍵驗證，不一致就不切換、維持現況。', { n: getItems().length }) + '</p>' +
+      '<p>' + t('開始前請先匯出 JSON 備份並確認檔案已存好。') + '</p>' +
       '<div class="jfp-row">' +
-      '<button class="jfp-btn primary jfp-mig-export">1. 匯出 JSON 備份</button>' +
-      '<button class="jfp-btn jfp-mig-start" disabled>2. 備份已存好，驗證並切換讀取</button>' +
-      '<button class="jfp-btn jfp-mig-later">稍後再說</button></div>' +
+      '<button class="jfp-btn primary jfp-mig-export">' + t('1. 匯出 JSON 備份') + '</button>' +
+      '<button class="jfp-btn jfp-mig-start" disabled>' + t('2. 備份已存好，驗證並切換讀取') + '</button>' +
+      '<button class="jfp-btn jfp-mig-later">' + t('稍後再說') + '</button></div>' +
       '<div class="jfp-diag" style="display:none;margin-top:12px"></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
@@ -1280,32 +1273,31 @@
       startBtn.classList.add('primary');
     });
     modal.querySelector('.jfp-mig-later').addEventListener('click', function () {
-      if (startBtn.textContent !== '已切換讀取到 GM') {
+      if (startBtn.textContent !== t('已切換讀取到 GM')) {
         var state = getStorageState();
         state.snoozeUntilB = Date.now() + 24 * 60 * 60 * 1000;
         writeStorageState(state);
-        toast('已延後切換，可隨時從工具→儲存診斷開始');
+        toast(t('已延後切換，可隨時從工具→儲存診斷開始'));
       }
       back.remove();
     });
     startBtn.addEventListener('click', function () {
       startBtn.disabled = true;
-      startBtn.textContent = '驗證並切換中…';
+      startBtn.textContent = t('驗證並切換中…');
       var result = switchReadToGM();
       var diag = modal.querySelector('.jfp-diag');
       diag.style.display = 'block';
       if (result.ok) {
-        diag.textContent = '切換完成：' + result.summary.matched + ' 個鍵兩邊完全一致，' +
-          result.summary.bothAbsent + ' 個鍵兩邊皆無；收藏 ' + result.items +
-          ' 部、評級 ' + result.ratings + ' 筆。之後讀取以 GM 儲存為準，' +
-          'localStorage 繼續鏡像。';
-        startBtn.textContent = '已切換讀取到 GM';
-        modal.querySelector('.jfp-mig-later').textContent = '關閉';
+        diag.textContent = tf('切換完成：{a} 個鍵兩邊完全一致，{b} 個鍵兩邊皆無；收藏 {items} 部、評級 {ratings} 筆。之後讀取以 GM 儲存為準，localStorage 繼續鏡像。',
+          { a: result.summary.matched, b: result.summary.bothAbsent,
+            items: result.items, ratings: result.ratings });
+        startBtn.textContent = t('已切換讀取到 GM');
+        modal.querySelector('.jfp-mig-later').textContent = t('關閉');
       } else {
-        diag.textContent = '驗證未通過（' + (result.reason || '兩邊不一致') +
-          '），已維持讀取 localStorage，資料未更動。請到工具→儲存診斷查看各鍵狀態。';
+        diag.textContent = tf('驗證未通過（{reason}），已維持讀取 localStorage，資料未更動。請到工具→儲存診斷查看各鍵狀態。',
+          { reason: result.reason || t('兩邊不一致') });
         startBtn.disabled = false;
-        startBtn.textContent = '2. 備份已存好，驗證並切換讀取';
+        startBtn.textContent = t('2. 備份已存好，驗證並切換讀取');
       }
     });
   }
@@ -1314,18 +1306,14 @@
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>儲存遷移（第三階段：清除舊副本）</h2>' +
-      '<p>目前 ' + getItems().length + ' 部收藏讀取自 GM 儲存，localStorage ' +
-      '還留著一份鏡像副本。這一階段驗證兩邊一致後刪除 localStorage ' +
-      '舊副本，之後只寫 GM：站方腳本讀不到、也不再受約 5MB 配額限制。</p>' +
-      '<p>注意：裝回 v1.26.0 仍可讀 GM 並自動重建鏡像；裝回 v1.25.0 ' +
-      '以下會看到空資料，需匯入 JSON 備份還原。儲存診斷裡也可隨時' +
-      '「恢復 localStorage 鏡像」。</p>' +
-      '<p>開始前請先匯出 JSON 備份並確認檔案已存好。</p>' +
+    modal.innerHTML = '<h2>' + t('儲存遷移（第三階段：清除舊副本）') + '</h2>' +
+      '<p>' + tf('目前 {n} 部收藏讀取自 GM 儲存，localStorage 還留著一份鏡像副本。這一階段驗證兩邊一致後刪除 localStorage 舊副本，之後只寫 GM：站方腳本讀不到、也不再受約 5MB 配額限制。', { n: getItems().length }) + '</p>' +
+      '<p>' + t('注意：裝回 v1.26.0 仍可讀 GM 並自動重建鏡像；裝回 v1.25.0 以下會看到空資料，需匯入 JSON 備份還原。儲存診斷裡也可隨時「恢復 localStorage 鏡像」。') + '</p>' +
+      '<p>' + t('開始前請先匯出 JSON 備份並確認檔案已存好。') + '</p>' +
       '<div class="jfp-row">' +
-      '<button class="jfp-btn primary jfp-mig-export">1. 匯出 JSON 備份</button>' +
-      '<button class="jfp-btn jfp-mig-start" disabled>2. 備份已存好，驗證並清除舊副本</button>' +
-      '<button class="jfp-btn jfp-mig-later">稍後再說</button></div>' +
+      '<button class="jfp-btn primary jfp-mig-export">' + t('1. 匯出 JSON 備份') + '</button>' +
+      '<button class="jfp-btn jfp-mig-start" disabled>' + t('2. 備份已存好，驗證並清除舊副本') + '</button>' +
+      '<button class="jfp-btn jfp-mig-later">' + t('稍後再說') + '</button></div>' +
       '<div class="jfp-diag" style="display:none;margin-top:12px"></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
@@ -1336,32 +1324,31 @@
       startBtn.classList.add('primary');
     });
     modal.querySelector('.jfp-mig-later').addEventListener('click', function () {
-      if (startBtn.textContent !== '舊副本已清除') {
+      if (startBtn.textContent !== t('舊副本已清除')) {
         var state = getStorageState();
         state.snoozeUntilC = Date.now() + 24 * 60 * 60 * 1000;
         writeStorageState(state);
-        toast('已延後清除，可隨時從工具→儲存診斷開始');
+        toast(t('已延後清除，可隨時從工具→儲存診斷開始'));
       }
       back.remove();
     });
     startBtn.addEventListener('click', function () {
       startBtn.disabled = true;
-      startBtn.textContent = '驗證並清除中…';
+      startBtn.textContent = t('驗證並清除中…');
       var result = finishPhaseC();
       var diag = modal.querySelector('.jfp-diag');
       diag.style.display = 'block';
       if (result.ok) {
-        diag.textContent = '清除完成：localStorage 釋出 ' +
-          (result.freedBytes || 0).toLocaleString() + ' bytes，GM 儲存內容' +
-          '驗證未變；收藏 ' + result.items + ' 部、評級 ' + result.ratings +
-          ' 筆。之後只寫 GM 儲存。';
-        startBtn.textContent = '舊副本已清除';
-        modal.querySelector('.jfp-mig-later').textContent = '關閉';
+        diag.textContent = tf('清除完成：localStorage 釋出 {bytes} bytes，GM 儲存內容驗證未變；收藏 {items} 部、評級 {ratings} 筆。之後只寫 GM 儲存。',
+          { bytes: (result.freedBytes || 0).toLocaleString(),
+            items: result.items, ratings: result.ratings });
+        startBtn.textContent = t('舊副本已清除');
+        modal.querySelector('.jfp-mig-later').textContent = t('關閉');
       } else {
-        diag.textContent = '未完成（' + (result.reason || '驗證不一致') +
-          '），已維持雙寫鏡像，資料未更動。請到工具→儲存診斷查看各鍵狀態。';
+        diag.textContent = tf('未完成（{reason}），已維持雙寫鏡像，資料未更動。請到工具→儲存診斷查看各鍵狀態。',
+          { reason: result.reason || t('驗證不一致') });
         startBtn.disabled = false;
-        startBtn.textContent = '2. 備份已存好，驗證並清除舊副本';
+        startBtn.textContent = t('2. 備份已存好，驗證並清除舊副本');
       }
     });
   }
@@ -1412,7 +1399,7 @@
     var ratings = getRatings();
     if (rating > 0) ratings[slug] = rating; else delete ratings[slug];
     saveJSON(KEYS.ratings, ratings);
-    if (typeof scheduleBackupCheck === 'function') scheduleBackupCheck('評級有變更');
+    if (typeof scheduleBackupCheck === 'function') scheduleBackupCheck(t('評級有變更'));
     return ratings;
   }
   function getQueue() {
@@ -1426,7 +1413,7 @@
   }
   function saveFolders(f) {
     saveJSON(KEYS.folders, f);
-    if (typeof scheduleBackupCheck === 'function') scheduleBackupCheck('資料夾有變更');
+    if (typeof scheduleBackupCheck === 'function') scheduleBackupCheck(t('資料夾有變更'));
   }
   function getMeta() { return loadJSON(KEYS.meta, {}); }
   function saveMeta(m) { saveJSON(KEYS.meta, m); }
@@ -1468,7 +1455,7 @@
   }
   function exportAll(kind) {
     var items = getItems();
-    if (!items.length) { alert('尚無本機收藏資料，請先「掃描全部收藏並匯出」。'); return; }
+    if (!items.length) { alert(t('尚無本機收藏資料，請先「掃描全部收藏並匯出」。')); return; }
     var ratings = getRatings();
     if (kind === 'xlsx') download('jable-favourites-' + stamp() + '.xlsx', buildXLSX(items, ratings),
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -1622,7 +1609,7 @@
   }
   async function chooseAutoBackupFile() {
     if (!pageWindow().showSaveFilePicker) {
-      alert('此瀏覽器不支援指定備份檔案，自動備份會改為下載 JSON 到下載資料夾。');
+      alert(t('此瀏覽器不支援指定備份檔案，自動備份會改為下載 JSON 到下載資料夾。'));
       var st = getBackupState();
       st.autoEnabled = true;
       st.backupMode = 'download';
@@ -1633,7 +1620,7 @@
     try {
       var handle = await pageWindow().showSaveFilePicker({
         suggestedName: 'jable-favourites-backup.json',
-        types: [{ description: 'JSON 備份', accept: { 'application/json': ['.json'] } }]
+        types: [{ description: t('JSON 備份'), accept: { 'application/json': ['.json'] } }]
       });
       await idbBackupHandle('put', handle);
       var state = getBackupState();
@@ -1646,7 +1633,7 @@
     } catch (e) {
       if (e && e.name === 'AbortError') return false; // 使用者取消選檔
       var reason = (e && (e.name + ': ' + e.message)) || String(e);
-      if (confirm('指定備份檔案失敗（' + reason + '）。\n\n改用自動下載模式嗎？之後有新收藏會自動下載 JSON 到下載資料夾。')) {
+      if (confirm(tf('指定備份檔案失敗（{reason}）。\n\n改用自動下載模式嗎？之後有新收藏會自動下載 JSON 到下載資料夾。', { reason: reason }))) {
         var st = getBackupState();
         st.autoEnabled = true;
         st.backupMode = 'download';
@@ -1660,7 +1647,7 @@
   }
   async function chooseAutoBackupDir() {
     if (!pageWindow().showDirectoryPicker) {
-      alert('此瀏覽器不支援選資料夾，請改用選檔案或自動下載模式。');
+      alert(t('此瀏覽器不支援選資料夾，請改用選檔案或自動下載模式。'));
       return false;
     }
     try {
@@ -1669,13 +1656,13 @@
       var state = getBackupState();
       state.autoEnabled = true;
       state.backupMode = 'directory';
-      state.fileName = dir.name + '（保留最近 7 份）';
+      state.fileName = dir.name;
       saveBackupState(state);
       await writeAutoBackup();
       return true;
     } catch (e) {
       if (e && e.name === 'AbortError') return false;
-      alert('設定資料夾備份失敗：' + ((e && e.message) || e));
+      alert(tf('設定資料夾備份失敗：{reason}', { reason: (e && e.message) || e }));
       return false;
     }
   }
@@ -1699,12 +1686,12 @@
         // 下載模式每天最多自動下載一次；其餘時間走提醒
       } else try {
         if (await writeAutoBackup()) {
-          toast('已自動備份收藏資料（' + getItems().length + ' 部）');
+          toast(tf('已自動備份收藏資料（{n} 部）', { n: getItems().length }));
           return;
         }
       } catch (e) {
         if (!state.remindEnabled) {
-          toast('自動備份寫入失敗，請到工具→備份設定重新授權或切換路徑');
+          toast(t('自動備份寫入失敗，請到工具→備份設定重新授權或切換路徑'));
           return;
         }
       }
@@ -1717,17 +1704,16 @@
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>記得備份收藏資料</h2><p>' +
-      escapeHtml(reason || '收藏資料有變更') +
-      '，目前本機有 ' + getItems().length + ' 部收藏' +
-      (state.lastAt
-        ? '，上次備份是 ' + new Date(state.lastAt).toLocaleString()
-        : '，還沒有備份紀錄') +
-      '。評級、資料夾與手動歸類只存在這台瀏覽器，清除網站資料就會遺失。</p>' +
+    modal.innerHTML = '<h2>' + t('記得備份收藏資料') + '</h2><p>' +
+      escapeHtml(tf('{reason}，目前本機有 {n} 部收藏{last}。評級、資料夾與手動歸類只存在這台瀏覽器，清除網站資料就會遺失。',
+        { reason: reason || t('收藏資料有變更'), n: getItems().length,
+          last: state.lastAt
+            ? tf('，上次備份是 {time}', { time: new Date(state.lastAt).toLocaleString() })
+            : t('，還沒有備份紀錄') })) + '</p>' +
       '<div class="jfp-row">' +
-      '<button class="jfp-btn primary jfp-backup-now">立即匯出 JSON 備份</button>' +
-      '<button class="jfp-btn jfp-backup-auto">設定自動備份</button>' +
-      '<button class="jfp-btn jfp-backup-snooze">一天後再提醒</button></div>';
+      '<button class="jfp-btn primary jfp-backup-now">' + t('立即匯出 JSON 備份') + '</button>' +
+      '<button class="jfp-btn jfp-backup-auto">' + t('設定自動備份') + '</button>' +
+      '<button class="jfp-btn jfp-backup-snooze">' + t('一天後再提醒') + '</button></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
     modal.querySelector('.jfp-backup-now').addEventListener('click', function () {
@@ -1736,7 +1722,7 @@
     });
     modal.querySelector('.jfp-backup-auto').addEventListener('click', async function () {
       if (await chooseAutoBackupFile()) {
-        toast('自動備份已啟用，之後有新收藏會自動寫入備份檔');
+        toast(t('自動備份已啟用，之後有新收藏會自動寫入備份檔'));
         back.remove();
       }
     });
@@ -1752,25 +1738,28 @@
     var state = getBackupState();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>備份設定</h2><p style="color:#8b8b93">Jable Favourites Plus v' + SCRIPT_VERSION + '</p><p>目前收藏 ' + getItems().length + ' 部；' +
-      (state.lastAt
-        ? '上次備份 ' + new Date(state.lastAt).toLocaleString() +
-          (isBackupDirty() ? '（之後有變更，尚未備份）' : '（已是最新）')
-        : '尚無備份紀錄') +
-      '<br>自動備份：' + (state.autoEnabled
-        ? '已啟用（' + escapeHtml(state.fileName || '自動下載到下載資料夾') + '）'
-        : '未啟用') +
-      '；變更提醒：' + (state.remindEnabled ? '開啟' : '關閉') + '</p>' +
+    modal.innerHTML = '<h2>' + t('備份設定') + '</h2><p style="color:#8b8b93">Jable Favourites Plus v' + SCRIPT_VERSION + '</p><p>' +
+      escapeHtml(tf('目前收藏 {n} 部；{last}', { n: getItems().length,
+        last: state.lastAt
+          ? tf('上次備份 {time}{dirty}', { time: new Date(state.lastAt).toLocaleString(),
+              dirty: isBackupDirty() ? t('（之後有變更，尚未備份）') : t('（已是最新）') })
+          : t('尚無備份紀錄') })) +
+      '<br>' + escapeHtml(tf('自動備份：{state}；變更提醒：{remind}',
+        { state: state.autoEnabled
+            ? tf('已啟用（{name}）', { name: (state.fileName || t('自動下載到下載資料夾')) +
+                (state.backupMode === 'directory' ? t('（保留最近 7 份）') : '') })
+            : t('未啟用'),
+          remind: state.remindEnabled ? t('提醒開啟') : t('提醒關閉') })) + '</p>' +
       '<div class="jfp-row">' +
-      '<button class="jfp-btn primary jfp-bs-now">立即匯出 JSON</button>' +
+      '<button class="jfp-btn primary jfp-bs-now">' + t('立即匯出 JSON') + '</button>' +
       '<button class="jfp-btn jfp-bs-auto">' +
-      (state.autoEnabled ? '切換備份檔案' : '啟用自動備份（選檔案）') + '</button>' +
-      '<button class="jfp-btn jfp-bs-dir">選資料夾（保留 7 份版本）</button>' +
+      t(state.autoEnabled ? '切換備份檔案' : '啟用自動備份（選檔案）') + '</button>' +
+      '<button class="jfp-btn jfp-bs-dir">' + t('選資料夾（保留 7 份版本）') + '</button>' +
       (state.autoEnabled
-        ? '<button class="jfp-btn danger jfp-bs-off">停用自動備份</button>' : '') +
+        ? '<button class="jfp-btn danger jfp-bs-off">' + t('停用自動備份') + '</button>' : '') +
       '<button class="jfp-btn jfp-bs-remind">' +
-      (state.remindEnabled ? '關閉變更提醒' : '開啟變更提醒') + '</button>' +
-      '<button class="jfp-btn jfp-bs-close">關閉</button></div>';
+      t(state.remindEnabled ? '關閉變更提醒' : '開啟變更提醒') + '</button>' +
+      '<button class="jfp-btn jfp-bs-close">' + t('關閉') + '</button></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
     modal.querySelector('.jfp-bs-now').addEventListener('click', function () {
@@ -1779,13 +1768,13 @@
     });
     modal.querySelector('.jfp-bs-auto').addEventListener('click', async function () {
       if (await chooseAutoBackupFile()) {
-        toast('自動備份已啟用');
+        toast(t('自動備份已啟用'));
         back.remove();
       }
     });
     modal.querySelector('.jfp-bs-dir').addEventListener('click', async function () {
       if (await chooseAutoBackupDir()) {
-        toast('資料夾版本備份已啟用，保留最近 7 份');
+        toast(t('資料夾版本備份已啟用，保留最近 7 份'));
         back.remove();
       }
     });
@@ -1795,7 +1784,7 @@
       st.autoEnabled = false;
       saveBackupState(st);
       back.remove();
-      toast('自動備份已停用');
+      toast(t('自動備份已停用'));
     });
     modal.querySelector('.jfp-bs-remind').addEventListener('click', function () {
       var st = getBackupState();
@@ -1836,17 +1825,17 @@
     var all = getItems();
     var items = all.filter(function (it) { return it.thumb; });
     if (!items.length) {
-      alert('尚無縮圖資料，請先用 1.4.0 重新掃描（會抓縮圖網址）。');
+      alert(t('尚無縮圖資料，請先用 1.4.0 重新掃描（會抓縮圖網址）。'));
       return;
     }
     var estMB = Math.round(items.length * 40 / 1024);
-    if (!confirm('將下載 ' + items.length + ' 張縮圖打包成 ZIP（估計約 ' + estMB +
-      'MB），需要幾分鐘，期間不要關閉這個分頁。繼續？')) return;
+    if (!confirm(tf('將下載 {n} 張縮圖打包成 ZIP（估計約 {mb}MB），需要幾分鐘，期間不要關閉這個分頁。繼續？',
+      { n: items.length, mb: estMB }))) return;
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>匯出圖片包</h2>' +
-      '<p class="jfp-img-status">準備下載縮圖…</p>' +
+    modal.innerHTML = '<h2>' + t('匯出圖片包') + '</h2>' +
+      '<p class="jfp-img-status">' + t('準備下載縮圖…') + '</p>' +
       '<div class="jfp-progress"><div></div></div>' +
       '<div class="jfp-row"></div>';
     back.appendChild(modal);
@@ -1855,7 +1844,7 @@
     var bar = modal.querySelector('.jfp-progress>div');
     var row = modal.querySelector('.jfp-row');
     var cancelled = false;
-    var cancelBtn = el('button', 'jfp-btn danger', '取消');
+    var cancelBtn = el('button', 'jfp-btn danger', t('取消'));
     cancelBtn.addEventListener('click', function () { cancelled = true; });
     row.appendChild(cancelBtn);
 
@@ -1870,7 +1859,7 @@
         for (var attempt = 1; attempt <= 2 && !ok; attempt++) {
           try {
             var data = await gmFetchArrayBuffer(it.thumb);
-            if (data.length < 1000) throw new Error('圖片過小，可能是佔位圖');
+            if (data.length < 1000) throw new Error(t('圖片過小，可能是佔位圖'));
             files.push({ name: 'images/' + it.code + '.jpg', data: data });
             ok = true;
           } catch (err) {
@@ -1880,30 +1869,33 @@
         if (!ok) failures.push(it.code + ' ' + it.thumb);
         done++;
         if (done % 10 === 0 || done === items.length) {
-          status.textContent = '下載縮圖中：' + done + ' / ' + items.length +
-            '（失敗 ' + failures.length + ' 張）…';
+          status.textContent = tf('下載縮圖中：{a} / {b}（失敗 {f} 張）…',
+            { a: done, b: items.length, f: failures.length });
           bar.style.width = (done / items.length * 100) + '%';
         }
       }
     }
     await Promise.all([worker(), worker(), worker(), worker(), worker()]);
     if (cancelled) { back.remove(); return; }
-    status.textContent = '打包 ZIP 中（' + files.length + ' 張圖片）…';
+    status.textContent = tf('打包 ZIP 中（{n} 張圖片）…', { n: files.length });
     await sleep(50);
     var encoder = new TextEncoder();
     var ratings = getRatings();
     var manifest = items.map(function (it) { return it.code + '\t' + it.thumb; }).join('\n') +
-      (failures.length ? '\n\n下載失敗（可手動補抓）：\n' + failures.join('\n') : '') + '\n';
+      (failures.length ? '\n\n' + t('下載失敗（可手動補抓）：') + '\n' + failures.join('\n') : '') + '\n';
     files.push({ name: 'jable-favourites.xlsx', data: buildXLSX(all, ratings) });
     files.push({ name: 'jable-favourites.csv', data: encoder.encode(buildCSV(all, ratings)) });
-    files.push({ name: '圖片清單.txt', data: encoder.encode(manifest) });
+    files.push({ name: t('圖片清單.txt'), data: encoder.encode(manifest) });
     var zip = zipStore(files);
     download('jable-favourites-images-' + stamp() + '.zip', zip, 'application/zip');
-    status.textContent = '完成：' + (files.length - 3) + ' 張圖片已打包下載' +
-      (failures.length ? '，' + failures.length + ' 張失敗（清單在 ZIP 內的圖片清單.txt）' : '，無失敗') + '。';
+    status.textContent = tf('完成：{n} 張圖片已打包下載{fail}。',
+      { n: files.length - 3,
+        fail: failures.length
+          ? tf('，{f} 張失敗（清單在 ZIP 內的{file}）', { f: failures.length, file: t('圖片清單.txt') })
+          : t('，無失敗') });
     bar.style.width = '100%';
     row.innerHTML = '';
-    var closeBtn = el('button', 'jfp-btn primary', '關閉');
+    var closeBtn = el('button', 'jfp-btn primary', t('關閉'));
     closeBtn.addEventListener('click', function () { back.remove(); });
     row.appendChild(closeBtn);
   }
@@ -1939,17 +1931,16 @@
     var withThumb = all.map(function (it, i) { return { it: it, index: i }; })
       .filter(function (x) { return x.it.thumb; });
     if (!withThumb.length) {
-      alert('尚無縮圖資料，請先重新掃描。');
+      alert(t('尚無縮圖資料，請先重新掃描。'));
       return;
     }
-    if (!confirm('將下載 ' + withThumb.length + ' 張縮圖、縮小後嵌入 Excel 檔案實體' +
-      '（估計檔案約 ' + Math.round(withThumb.length * 14 / 1024) + 'MB），' +
-      '需要幾分鐘，期間不要關閉分頁。繼續？')) return;
+    if (!confirm(tf('將下載 {n} 張縮圖、縮小後嵌入 Excel 檔案實體（估計檔案約 {mb}MB），需要幾分鐘，期間不要關閉分頁。繼續？',
+      { n: withThumb.length, mb: Math.round(withThumb.length * 14 / 1024) }))) return;
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>匯出 Excel（含圖片）</h2>' +
-      '<p class="jfp-img-status">準備下載縮圖…</p>' +
+    modal.innerHTML = '<h2>' + t('匯出 Excel（含圖片）') + '</h2>' +
+      '<p class="jfp-img-status">' + t('準備下載縮圖…') + '</p>' +
       '<div class="jfp-progress"><div></div></div><div class="jfp-row"></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
@@ -1957,7 +1948,7 @@
     var bar = modal.querySelector('.jfp-progress>div');
     var row = modal.querySelector('.jfp-row');
     var cancelled = false;
-    var cancelBtn = el('button', 'jfp-btn danger', '取消');
+    var cancelBtn = el('button', 'jfp-btn danger', t('取消'));
     cancelBtn.addEventListener('click', function () { cancelled = true; });
     row.appendChild(cancelBtn);
     var images = [];
@@ -1971,7 +1962,7 @@
         for (var attempt = 1; attempt <= 2 && !ok; attempt++) {
           try {
             var data = await gmFetchArrayBuffer(x.it.thumb);
-            if (data.length < 1000) throw new Error('圖片過小');
+            if (data.length < 1000) throw new Error(t('圖片過小'));
             images.push({ index: x.index, data: await shrinkImage(data) });
             ok = true;
           } catch (err) {
@@ -1981,8 +1972,8 @@
         if (!ok) failures++;
         done++;
         if (done % 10 === 0 || done === withThumb.length) {
-          status.textContent = '下載並縮小縮圖中：' + done + ' / ' + withThumb.length +
-            '（失敗 ' + failures + ' 張）…';
+          status.textContent = tf('下載並縮小縮圖中：{a} / {b}（失敗 {f} 張）…',
+            { a: done, b: withThumb.length, f: failures });
           bar.style.width = (done / withThumb.length * 100) + '%';
         }
       }
@@ -1990,17 +1981,18 @@
     await Promise.all([worker(), worker(), worker(), worker(), worker()]);
     if (cancelled) { back.remove(); return; }
     images.sort(function (a, b) { return a.index - b.index; });
-    status.textContent = '打包 Excel 中（嵌入 ' + images.length + ' 張圖片）…';
+    status.textContent = tf('打包 Excel 中（嵌入 {n} 張圖片）…', { n: images.length });
     await sleep(50);
     var xlsx = buildXLSX(all, getRatings(), images);
     download('jable-favourites-' + stamp() + '.xlsx', xlsx,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    status.textContent = '完成：Excel 已下載，嵌入 ' + images.length + ' 張封面' +
-      (failures ? '，' + failures + ' 張下載失敗（該列縮圖欄保留公式）' : '') +
-      '。檔案約 ' + Math.round(xlsx.length / 1024 / 1024 * 10) / 10 + 'MB，開啟時載入較久屬正常。';
+    status.textContent = tf('完成：Excel 已下載，嵌入 {n} 張封面{fail}。檔案約 {mb}MB，開啟時載入較久屬正常。',
+      { n: images.length,
+        fail: failures ? tf('，{f} 張下載失敗（該列縮圖欄保留公式）', { f: failures }) : '',
+        mb: Math.round(xlsx.length / 1024 / 1024 * 10) / 10 });
     bar.style.width = '100%';
     row.innerHTML = '';
-    var closeBtn = el('button', 'jfp-btn primary', '關閉');
+    var closeBtn = el('button', 'jfp-btn primary', t('關閉'));
     closeBtn.addEventListener('click', function () { back.remove(); });
     row.appendChild(closeBtn);
   }
@@ -2501,11 +2493,11 @@
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
     modal.innerHTML =
-      '<h2>掃描全部收藏</h2>' +
-      '<p>逐頁讀取收藏清單（番號、標題、連結、片長等），每頁自動存 checkpoint 到本機，中斷可續跑。掃描不會新增、刪除或移動你的站方收藏，也不會把資料送出瀏覽器。</p>' +
-      '<p>注意：喜愛等級只存在這台瀏覽器的本機儲存，清除瀏覽器資料會遺失；JSON 匯出檔就是你的備份，請定期匯出保存。</p>' +
+      '<h2>' + t('掃描全部收藏') + '</h2>' +
+      '<p>' + t('逐頁讀取收藏清單（番號、標題、連結、片長等），每頁自動存 checkpoint 到本機，中斷可續跑。掃描不會新增、刪除或移動你的站方收藏，也不會把資料送出瀏覽器。') + '</p>' +
+      '<p>' + t('注意：喜愛等級只存在這台瀏覽器的本機儲存，清除瀏覽器資料會遺失；JSON 匯出檔就是你的備份，請定期匯出保存。') + '</p>' +
       '<div class="jfp-progress"><div></div></div>' +
-      '<p class="jfp-scan-status">準備中…</p>' +
+      '<p class="jfp-scan-status">' + t('準備中…') + '</p>' +
       '<div class="jfp-diag" style="display:none"></div>' +
       '<div class="jfp-row jfp-scan-actions"></div>';
     back.appendChild(modal);
@@ -2897,6 +2889,771 @@
 } };
   Object.assign(I18N.en, {"目前範圍 {a} / 全部 {b} 部": "Showing {a} / {b} total", "已評級 {n} 部": "{n} rated", "（平均 {n} 星）": " (avg {n} stars)", "總片長約 {n} 小時": "~{n} hours total", "標籤已抓 {a} / {b} 部": "tags fetched {a} / {b}", "；洗牌佇列剩餘 {a} / {b}": "; shuffle queue {a} / {b} left", "；有 {n} 部缺封面": "; {n} missing covers", "；觀看/愛心數為舊解析值，請重新整理收藏頁觸發自動修復掃描": "; views/hearts are stale parses — refresh the favourites page to trigger the repair scan", "。喜愛等級只存在本機瀏覽器，請定期匯出 JSON 備份；點卡片前往站方播放頁。": ". Ratings live only in this browser; export a JSON backup regularly. Click a card to open its page.", "載入更多（已顯示 {a} / {b}）": "Load more (showing {a} / {b})", "本機已存 {n} 部": "{n} stored locally", "（未掃完）": " (scan incomplete)", "診斷計數": "Count diagnostics", "偵測預覽格式": "Detect preview format", "清除本機資料": "Clear local data", "檢查本頁卡片觀看／愛心數解析是否正確（回報問題用）": "Check views/hearts parsing on this page (for bug reports)", "檢查本頁封面 hover 預覽網址格式（回報問題用）": "Check hover preview URL format on this page (for bug reports)", "刪除本機收藏快取、評級與分類（雙重確認，站方收藏不受影響）": "Delete local cache, ratings and classification (double confirmation; site favourites unaffected)", "逐頁掃描全部收藏存到本機，完成後可匯出": "Scan all favourites page by page into local storage, then export", "開啟收藏整理介面：搜尋、篩選、評級、分類": "Open the collection interface: search, filter, rate, classify", "同步站方新收藏；若本機比站方多，會提示檢查取消收藏": "Sync new site favourites; warns if local count exceeds the site's", "從本機收藏隨機抽一部播放": "Play a random local favourite", "站方頁面診斷與清除本機資料": "Site-page diagnostics and clear local data", "開啟收藏整理介面": "Open the collection interface", "依隨機模式與目前範圍抽下一部（快捷鍵 N）": "Next random by mode and scope (N)", "回到隨機播放歷史的上一部（快捷鍵 P）": "Back to the previous random pick (P)", "手動補／刪這部的女優名與標籤": "Manually add/remove this video's actress names and tags", "關閉新介面，篩選狀態會保存": "Close; filter state is kept", "女優：{name} ▾": "Actress: {name} ▾", "・多人共演": " · multi-actress", "（依女優篩選）": " (actress filter)", "標籤：{name} ▾": "Tags: {name} ▾", "已選標籤：{name}": "Selected tags: {name}", "{name} 等 {n} 個": "{name} +{n} more", "{n} 星（再點一次取消評級）": "{n} stars (click again to clear)"});
   Object.assign(I18N['zh-CN'], {"目前範圍 {a} / 全部 {b} 部": "目前范围 {a} / 全部 {b} 部", "已評級 {n} 部": "已评级 {n} 部", "（平均 {n} 星）": "（平均 {n} 星）", "總片長約 {n} 小時": "总片长约 {n} 小时", "標籤已抓 {a} / {b} 部": "标签已抓 {a} / {b} 部", "；洗牌佇列剩餘 {a} / {b}": "；洗牌队列剩余 {a} / {b}", "；有 {n} 部缺封面": "；有 {n} 部缺封面", "；觀看/愛心數為舊解析值，請重新整理收藏頁觸發自動修復掃描": "；观看/爱心数为旧解析值，请重新整理收藏页触发自动修复扫描", "。喜愛等級只存在本機瀏覽器，請定期匯出 JSON 備份；點卡片前往站方播放頁。": "。喜爱等级只存在本机浏览器，请定期导出 JSON 备份；点卡片前往站方播放页。", "載入更多（已顯示 {a} / {b}）": "载入更多（已显示 {a} / {b}）", "本機已存 {n} 部": "本机已存 {n} 部", "（未掃完）": "（未扫完）", "診斷計數": "诊断计数", "偵測預覽格式": "侦测预览格式", "清除本機資料": "清除本机数据", "檢查本頁卡片觀看／愛心數解析是否正確（回報問題用）": "检查本页卡片观看／爱心数解析是否正确（回报问题用）", "檢查本頁封面 hover 預覽網址格式（回報問題用）": "检查本页封面 hover 预览网址格式（回报问题用）", "刪除本機收藏快取、評級與分類（雙重確認，站方收藏不受影響）": "删除本机收藏快取、评级与分类（双重确认，站方收藏不受影响）", "逐頁掃描全部收藏存到本機，完成後可匯出": "逐页扫描全部收藏存到本机，完成后可导出", "開啟收藏整理介面：搜尋、篩選、評級、分類": "开启收藏整理介面：搜索、筛选、评级、分类", "同步站方新收藏；若本機比站方多，會提示檢查取消收藏": "同步站方新收藏；若本机比站方多，会提示检查取消收藏", "從本機收藏隨機抽一部播放": "从本机收藏随机抽一部播放", "站方頁面診斷與清除本機資料": "站方页面诊断与清除本机数据", "開啟收藏整理介面": "开启收藏整理介面", "依隨機模式與目前範圍抽下一部（快捷鍵 N）": "依随机模式与目前范围抽下一部（快捷键 N）", "回到隨機播放歷史的上一部（快捷鍵 P）": "回到随机播放历史的上一部（快捷键 P）", "手動補／刪這部的女優名與標籤": "手动补／删这部的女优名与标签", "關閉新介面，篩選狀態會保存": "关闭新介面，筛选状态会保存", "女優：{name} ▾": "女优：{name} ▾", "・多人共演": "・多人共演", "（依女優篩選）": "（依女优筛选）", "標籤：{name} ▾": "标签：{name} ▾", "已選標籤：{name}": "已选标签：{name}", "{name} 等 {n} 個": "{name} 等 {n} 个", "{n} 星（再點一次取消評級）": "{n} 星（再点一次取消评级）"});
+  // i18n 第二階段：視窗／提示／狀態全文
+  Object.assign(I18N.en, {
+    "📁 {name}（{n}）": "📁 {name} ({n})",
+    "番號": "Code",
+    "標題": "Title",
+    "連結": "Link",
+    "片長": "Duration",
+    "觀看數": "Views",
+    "愛心數": "Hearts",
+    "喜愛等級": "Rating",
+    "縮圖": "Cover",
+    "縮圖連結": "Cover link",
+    "開啟": "Open",
+    "圖片": "Image",
+    "收藏": "Favourites",
+    "未解析女優": "Unresolved actress",
+    "{name}（名稱未解析）": "{name} (name unresolved)",
+    "未解析女優（{id}）": "Unresolved actress ({id})",
+    "檔案內容不是有效的備份物件": "File is not a valid backup object",
+    "items 欄位格式錯誤": "items field has an invalid format",
+    "items 筆數異常（超過 20,000）": "items count is abnormal (over 20,000)",
+    "items 第 {n} 筆 slug 格式錯誤": "items entry {n}: invalid slug format",
+    "items 第 {n} 筆 url 不是站方影片網址": "items entry {n}: url is not a site video URL",
+    "items 第 {n} 筆縮圖網址不是站方 CDN": "items entry {n}: cover URL is not on the site CDN",
+    "items 第 {n} 筆標題格式錯誤": "items entry {n}: invalid title format",
+    "ratings 欄位格式錯誤": "ratings field has an invalid format",
+    "folders 欄位格式錯誤": "folders field has an invalid format",
+    "meta 欄位格式錯誤": "meta field has an invalid format",
+    "檔案裡沒有可匯入的資料（items/ratings/folders/meta 皆缺）": "No importable data in file (items/ratings/folders/meta all missing)",
+    "一致": "match",
+    "兩邊皆無": "absent on both",
+    "僅 localStorage": "localStorage only",
+    "僅 GM": "GM only",
+    "不一致": "mismatch",
+    "儲存階段：{phase}": "Storage phase: {phase}",
+    "尚未遷移（僅 localStorage）": "not migrated (localStorage only)",
+    "雙寫中（讀 localStorage，鏡像 GM）": "dual-write (reading localStorage, mirroring to GM)",
+    "僅 GM 儲存（localStorage 舊副本已清除）": "GM storage only (old localStorage copy cleared)",
+    "雙寫中（讀 GM 儲存，鏡像 localStorage）": "dual-write (reading GM storage, mirroring to localStorage)",
+    "GM 儲存：{state}": "GM storage: {state}",
+    "可用": "available",
+    "不可用（退回 localStorage）": "unavailable (falling back to localStorage)",
+    "收藏 {a} 部 · 評級 {b} 筆": "{a} favourites · {b} ratings",
+    "localStorage 合計 {a} bytes · GM 合計 {b} bytes": "localStorage total {a} bytes · GM total {b} bytes",
+    "僅 GM（預期）": "GM only (expected)",
+    "{key}：{label}（local {a} / GM {b} bytes{hash}）": "{key}: {label} (local {a} / GM {b} bytes{hash})",
+    "GM 另有未登記鍵 {n} 個：{keys}": "GM has {n} unregistered keys: {keys}",
+    "驗證通過：{n} 個鍵兩邊一致": "Verified: {n} keys match on both sides",
+    "驗證未通過，localStorage 資料未更動": "Verification failed; localStorage data unchanged",
+    "同步未通過，GM 資料未更動": "Sync failed; GM data unchanged",
+    "localStorage 鏡像已恢復並驗證一致": "localStorage mirror restored and verified",
+    "恢復未通過，GM 資料未更動": "Restore failed; GM data unchanged",
+    "儲存雙寫遷移（第一階段）": "Storage dual-write migration (phase 1)",
+    "目前 {n} 部收藏與評級、資料夾、分類資料存在 localStorage（約 5MB 上限，站方腳本也讀得到）。這一階段只把資料<b>複製一份</b>到 Tampermonkey 儲存並逐鍵驗證，之後每次寫入兩邊同步；讀取仍用 localStorage，行為不變，裝回舊版即可回滾，不會遺失資料。": "Your {n} favourites plus ratings, folders and classification currently live in localStorage (~5MB limit, also readable by site scripts). This phase only <b>copies</b> the data to Tampermonkey storage and verifies it key by key; afterwards every write goes to both sides. Reads still use localStorage, behaviour is unchanged, and reinstalling the old version rolls back with no data loss.",
+    "開始前請先匯出 JSON 備份並確認檔案已存好。": "Export a JSON backup first and make sure the file is saved.",
+    "1. 匯出 JSON 備份": "1. Export JSON backup",
+    "2. 備份已存好，開始複製並驗證": "2. Backup saved — start copy & verify",
+    "稍後再說": "Later",
+    "驗證通過：{a} 個鍵兩邊完全一致，{b} 個鍵兩邊皆無；合計 {bytes} bytes 已複製到 GM 儲存。收藏 {items} 部、評級 {ratings} 筆。之後寫入會雙寫，讀取仍以 localStorage 為準。": "Verified: {a} keys identical on both sides, {b} keys absent on both; {bytes} bytes copied to GM storage. {items} favourites, {ratings} ratings. Writes now go to both sides; reads still use localStorage.",
+    "驗證未通過（{reason}），已維持僅 localStorage，資料未更動。請先確認 JSON 備份，再到工具→儲存診斷查看各鍵狀態。": "Verification failed ({reason}); staying on localStorage only, data unchanged. Check your JSON backup, then view per-key status in Tools → Storage diagnostics.",
+    "兩邊不一致": "sides differ",
+    "儲存遷移（第二階段：切換讀取）": "Storage migration (phase 2: switch reads)",
+    "雙寫已驗證通過。目前 {n} 部收藏讀取自 localStorage。這一階段把讀取來源切到 Tampermonkey 儲存（站方腳本讀不到、容量大得多），localStorage 繼續同步鏡像；切換前會重新複製並逐鍵驗證，不一致就不切換、維持現況。": "Dual-write verified. Your {n} favourites are currently read from localStorage. This phase switches reads to Tampermonkey storage (site scripts cannot read it, much larger capacity) while localStorage keeps mirroring; before switching it re-copies and verifies key by key, and stays put if anything differs.",
+    "2. 備份已存好，驗證並切換讀取": "2. Backup saved — verify & switch reads",
+    "切換完成：{a} 個鍵兩邊完全一致，{b} 個鍵兩邊皆無；收藏 {items} 部、評級 {ratings} 筆。之後讀取以 GM 儲存為準，localStorage 繼續鏡像。": "Switch complete: {a} keys identical on both sides, {b} keys absent on both; {items} favourites, {ratings} ratings. Reads now use GM storage; localStorage keeps mirroring.",
+    "驗證未通過（{reason}），已維持讀取 localStorage，資料未更動。請到工具→儲存診斷查看各鍵狀態。": "Verification failed ({reason}); still reading localStorage, data unchanged. View per-key status in Tools → Storage diagnostics.",
+    "儲存遷移（第三階段：清除舊副本）": "Storage migration (phase 3: clear old copy)",
+    "目前 {n} 部收藏讀取自 GM 儲存，localStorage 還留著一份鏡像副本。這一階段驗證兩邊一致後刪除 localStorage 舊副本，之後只寫 GM：站方腳本讀不到、也不再受約 5MB 配額限制。": "Your {n} favourites are read from GM storage, with a mirror copy still in localStorage. This phase verifies both sides match, then deletes the localStorage copy; afterwards only GM is written — site scripts cannot read it and the ~5MB quota no longer applies.",
+    "注意：裝回 v1.26.0 仍可讀 GM 並自動重建鏡像；裝回 v1.25.0 以下會看到空資料，需匯入 JSON 備份還原。儲存診斷裡也可隨時「恢復 localStorage 鏡像」。": "Note: reinstalling v1.26.0 still reads GM and rebuilds the mirror automatically; v1.25.0 or earlier will see empty data and needs a JSON backup import. You can also restore the localStorage mirror anytime from Storage diagnostics.",
+    "2. 備份已存好，驗證並清除舊副本": "2. Backup saved — verify & clear old copy",
+    "清除完成：localStorage 釋出 {bytes} bytes，GM 儲存內容驗證未變；收藏 {items} 部、評級 {ratings} 筆。之後只寫 GM 儲存。": "Cleanup complete: freed {bytes} bytes in localStorage, GM storage verified unchanged; {items} favourites, {ratings} ratings. Only GM storage is written from now on.",
+    "未完成（{reason}），已維持雙寫鏡像，資料未更動。請到工具→儲存診斷查看各鍵狀態。": "Not completed ({reason}); dual-write mirror kept, data unchanged. View per-key status in Tools → Storage diagnostics.",
+    "驗證不一致": "verification mismatch",
+    "評級有變更": "Ratings changed",
+    "資料夾有變更": "Folders changed",
+    "手動歸類有變更": "Manual classification changed",
+    "已移除取消收藏，資料有變更尚未備份": "Unfavourites removed; changes not yet backed up",
+    "資料有變更尚未備份": "Changes not yet backed up",
+    "指定備份檔案失敗（{reason}）。\n\n改用自動下載模式嗎？之後有新收藏會自動下載 JSON 到下載資料夾。": "Choosing the backup file failed ({reason}).\n\nUse auto-download mode instead? New favourites will auto-download JSON to your downloads folder.",
+    "設定資料夾備份失敗：{reason}": "Folder backup setup failed: {reason}",
+    "已自動備份收藏資料（{n} 部）": "Favourites auto-backed up ({n})",
+    "收藏資料有變更": "Favourites data changed",
+    "{reason}，目前本機有 {n} 部收藏{last}。評級、資料夾與手動歸類只存在這台瀏覽器，清除網站資料就會遺失。": "{reason}. {n} favourites stored locally{last}. Ratings, folders and manual classification live only in this browser and are lost if site data is cleared.",
+    "，上次備份是 {time}": ", last backup {time}",
+    "，還沒有備份紀錄": ", no backup yet",
+    "目前收藏 {n} 部；{last}": "{n} favourites; {last}",
+    "上次備份 {time}{dirty}": "last backup {time}{dirty}",
+    "（之後有變更，尚未備份）": " (changed since, not backed up)",
+    "（已是最新）": " (up to date)",
+    "尚無備份紀錄": "no backup yet",
+    "自動備份：{state}；變更提醒：{remind}": "Auto-backup: {state}; change reminders: {remind}",
+    "已啟用（{name}）": "enabled ({name})",
+    "自動下載到下載資料夾": "auto-download to downloads folder",
+    "（保留最近 7 份）": " (keeping latest 7)",
+    "未啟用": "not enabled",
+    "提醒開啟": "on",
+    "提醒關閉": "off",
+    "切換備份檔案": "Change backup file",
+    "啟用自動備份（選檔案）": "Enable auto-backup (choose file)",
+    "關閉變更提醒": "Turn off change reminders",
+    "開啟變更提醒": "Turn on change reminders",
+    "將下載 {n} 張縮圖打包成 ZIP（估計約 {mb}MB），需要幾分鐘，期間不要關閉這個分頁。繼續？": "Download {n} covers and pack them into a ZIP (~{mb}MB)? This takes a few minutes; do not close this tab. Continue?",
+    "圖片過小，可能是佔位圖": "Image too small, possibly a placeholder",
+    "下載縮圖中：{a} / {b}（失敗 {f} 張）…": "Downloading covers: {a} / {b} ({f} failed)…",
+    "打包 ZIP 中（{n} 張圖片）…": "Packing ZIP ({n} images)…",
+    "下載失敗（可手動補抓）：": "Download failures (fetch manually if needed):",
+    "圖片清單.txt": "image-list.txt",
+    "完成：{n} 張圖片已打包下載{fail}。": "Done: {n} images packed and downloaded{fail}.",
+    "，{f} 張失敗（清單在 ZIP 內的{file}）": ", {f} failed (list in {file} inside the ZIP)",
+    "，無失敗": ", no failures",
+    "將下載 {n} 張縮圖、縮小後嵌入 Excel 檔案實體（估計檔案約 {mb}MB），需要幾分鐘，期間不要關閉分頁。繼續？": "Download {n} covers, shrink and embed them into the Excel file (~{mb}MB)? This takes a few minutes; do not close the tab. Continue?",
+    "圖片過小": "Image too small",
+    "下載並縮小縮圖中：{a} / {b}（失敗 {f} 張）…": "Downloading and shrinking covers: {a} / {b} ({f} failed)…",
+    "打包 Excel 中（嵌入 {n} 張圖片）…": "Packing Excel (embedding {n} images)…",
+    "完成：Excel 已下載，嵌入 {n} 張封面{fail}。檔案約 {mb}MB，開啟時載入較久屬正常。": "Done: Excel downloaded with {n} embedded covers{fail}. File is ~{mb}MB; slow loading on open is normal.",
+    "，{f} 張下載失敗（該列縮圖欄保留公式）": ", {f} downloads failed (formula kept in those rows)",
+    "匯出 ▾": "Export ▾",
+    "Excel（XLSX）": "Excel (XLSX)",
+    "JSON（完整備份）": "JSON (full backup)",
+    "觀看/愛心數未抓到。": "Views/hearts not captured.",
+    "觀看數範圍 {a}–{b}，愛心數範圍 {c}。": "Views range {a}–{b}, hearts range {c}.",
+    "未抓到": "not captured",
+    "警告：觀看數仍幾乎全小於 1,000，解析未生效，請截圖此訊息回報。": "Warning: views are still almost all under 1,000 — parsing is not working; screenshot this message to report it.",
+    "HTTP {status}（站方限流，已停止抓取，請等恢復後再試）": "HTTP {status} (site rate limit; fetching stopped, retry after it recovers)",
+    "HTTP 401（可能登入逾時，請重新整理確認仍登入）": "HTTP 401 (login may have expired; refresh to confirm you are still signed in)",
+    "站方限流（Error 1015），已停止抓取，請等恢復後再試": "Site rate limit (Error 1015); fetching stopped, retry after it recovers",
+    "回應中解析不到收藏卡片": "No favourite cards parsed from the response",
+    "抓取失敗": "Fetch failed",
+    "警告：本機儲存寫入失敗（可能是 localStorage 配額不足）。已收集 {n} 筆仍在記憶體中，請先匯出 JSON 保存。": "Warning: local storage write failed (possibly localStorage quota). {n} collected items are still in memory; export JSON to save them.",
+    "警告：本機儲存寫入失敗（可能是 localStorage 配額不足）。已收集 {n} 筆仍在記憶體中，請先匯出 JSON 保存，再考慮清除其他站台資料。": "Warning: local storage write failed (possibly localStorage quota). {n} collected items are still in memory; export JSON to save them, then consider clearing other sites' data.",
+    "直抓掃描中：第 {page} / {pages} 頁，已收集 {a} / {b} 部…": "Direct scan: page {page} / {pages}, collected {a} / {b}…",
+    "直抓掃描中：第 {page} 頁，已收集 {a} 部（頁面未顯示總數）…": "Direct scan: page {page}, collected {a} (page shows no total)…",
+    "第 {page} 頁回應與上一頁相同，站方可能忽略頁碼參數或節流中": "Page {page} response is identical to the previous page; the site may be ignoring the page parameter or throttling",
+    "掃描完成：收集 {a} 部，與頁面顯示總數 {b} 相符。": "Scan complete: collected {a}, matching the page total {b}.",
+    "掃描完成但筆數不一致：收集 {a} 部，頁面顯示總數 {b}（差 {diff} 部）。可能原因：掃描期間收藏有增減、重複 slug 去重。建議先匯出 JSON，再重新掃描一次對照。": "Scan complete but counts differ: collected {a}, page total {b} (difference {diff}). Possible causes: favourites changed during the scan, duplicate slug de-duplication. Export JSON first, then scan again to compare.",
+    "掃描完成：收集 {a} 部（頁面未偵測到總數，無法核對完整性）。": "Scan complete: collected {a} (no total detected on page, completeness unverified).",
+    "封面已抓到 {a} / {b} 張。": "Covers captured {a} / {b}.",
+    "已取消掃描，checkpoint 保留 {a} 部（下次可從第 {page} 頁續跑）。": "Scan cancelled; checkpoint keeps {a} items (resume from page {page} next time).",
+    "掃描已停止：{reason}": "Scan stopped: {reason}",
+    "站方拒絕請求": "site rejected the request",
+    "請等站方恢復或重新整理確認登入後再掃描。既有清單未更動。": "Wait for the site to recover or refresh to confirm sign-in, then scan again. Existing list unchanged.",
+    "直抓掃描停在第 {page} 頁，checkpoint 已保留 {a} 部。": "Direct scan stopped at page {page}; checkpoint keeps {a} items.",
+    "錯誤：{reason}。重新整理收藏頁確認仍登入後，可按「繼續掃描」從 checkpoint 續跑。": "Error: {reason}. Refresh the favourites page to confirm sign-in, then resume from the checkpoint with Continue scan.",
+    "掃描中：第 {page} / {pages} 頁，已收集 {a} / {b} 部…": "Scanning: page {page} / {pages}, collected {a} / {b}…",
+    "掃描中：第 {page} 頁，已收集 {a} 部（頁面未顯示總數）…": "Scanning: page {page}, collected {a} (page shows no total)…",
+    "續跑停在前往第 {target} 頁途中（目前第 {page} 頁），checkpoint 已保留 {a} 部。": "Resume stopped on the way to page {target} (currently page {page}); checkpoint keeps {a} items.",
+    "前往第 {page} 頁失敗（原因：{reason}，嘗試 {n} 次）。重新整理收藏頁確認仍登入後，可再按「繼續掃描」。": "Failed to reach page {page} (reason: {reason}, {n} attempts). Refresh the favourites page to confirm sign-in, then press Continue scan again.",
+    "第 {page} 頁未解析到任何收藏卡片，已停止並保留 checkpoint。": "No favourite cards parsed on page {page}; stopped with checkpoint kept.",
+    "頁面中找不到 href 符合 /videos/{slug}/ 的連結。可能是尚未登入、版面改版，或卡片連結型態改變。": "No links matching /videos/{slug}/ found on the page. You may not be signed in, the layout may have changed, or card link format changed.",
+    "掃描停在第 {page} 頁：找不到第 {next} 頁的頁碼元素，checkpoint 已保留，可稍後續跑。": "Scan stopped at page {page}: no page-number element for page {next}; checkpoint kept, resume later.",
+    "預期總頁數 {pages}，但頁面上找不到下一頁頁碼。": "Expected {pages} pages total, but no next-page number found on the page.",
+    "掃描停在第 {page} → {next} 頁：點擊頁碼後逾時未偵測到清單更換，checkpoint 已保留 {a} 部。": "Scan stopped going page {page} → {next}: timed out waiting for the list to change after clicking; checkpoint keeps {a} items.",
+    "已嘗試 {n} 次（原因：{reason}）。可能原因：站方 AJAX 載入較慢或節流、登入逾時。重新整理收藏頁確認仍登入後，可按「繼續掃描」從 checkpoint 續跑，不會重抓已收集的頁。": "Tried {n} times (reason: {reason}). Possible causes: slow site AJAX or throttling, expired login. Refresh the favourites page to confirm sign-in, then resume from the checkpoint with Continue scan; collected pages are not refetched.",
+    "掃描完成但筆數不一致：收集 {a} 部，頁面顯示總數 {b}（差 {diff} 部）。可能原因：掃描期間收藏有增減、重複 slug 去重、或個別卡片連結型態不同。建議先匯出 JSON，再重新掃描一次對照。": "Scan complete but counts differ: collected {a}, page total {b} (difference {diff}). Possible causes: favourites changed during the scan, duplicate slug de-duplication, or some card links differ. Export JSON first, then scan again to compare.",
+    "掃描完成：收集 {a} 部（頁面未偵測到總數，無法核對完整性；以「無下一頁」作為結束依據）。": "Scan complete: collected {a} (no total detected on page, completeness unverified; ended because there was no next page).",
+    "掃描發生未預期錯誤，已保留 checkpoint。": "Unexpected scan error; checkpoint kept.",
+    "錯誤訊息：{reason}": "Error: {reason}",
+    "(不可點擊?)": "(not clickable?)",
+    "診斷資訊（回報問題時請截圖這一段）\n停留頁碼：第 {page} 頁\n頁面上找到的頁碼元素：{found}\n說明：{note}": "Diagnostics (screenshot this section when reporting)\nStopped at page: {page}\nPage-number elements found: {found}\nNote: {note}",
+    "（無）": "(none)",
+    "尚無本機清單，請先「掃描全部收藏並匯出」": "No local list yet; run Scan all favourites & export first",
+    "新收藏超過同步上限（500 頁），請改用重新掃描全部": "New favourites exceed the sync limit (500 pages); rescan everything instead",
+    "將完整掃描站方收藏（約 {pages} 頁、單線保守抓取約 {min} 分鐘），比對出已取消收藏但本機還留著的影片。\n掃描完成後會先列清單讓你確認，不會自動刪除。開始？": "This fully scans your site favourites (~{pages} pages, single-threaded, about {min} minutes) to find videos you unfavourited that are still kept locally.\nAfter scanning it lists them for your confirmation; nothing is deleted automatically. Start?",
+    "已取消，未做任何刪除。": "Cancelled; nothing deleted.",
+    "掃描中：第 {page} 頁，已確認站方 {n} 部…": "Scanning: page {page}, confirmed {n} on site…",
+    "檢查未完成：{reason}": "Check incomplete: {reason}",
+    "檢查完成：站方 {a} 部，本機 {b} 部，沒有已取消收藏的殘留。": "Check complete: {a} on site, {b} local, no unfavourited leftovers.",
+    "站方 {a} 部，本機 {b} 部。\n以下 {n} 部已不在站方收藏中：\n{list}{more}\n\n從本機清單移除這 {n} 部？（評級與女優/標籤資料保留，之後重新收藏會自動接回）": "{a} on site, {b} local.\nThese {n} are no longer in your site favourites:\n{list}{more}\n\nRemove these {n} from the local list? (Ratings and actress/tag data are kept and reconnect if you favourite them again)",
+    "…等共 {n} 部": "… {n} in total",
+    "已移除 {a} 部，本機清單剩 {b} 部。": "Removed {a}; {b} remain in the local list.",
+    "找到未完成的掃描：已收集 {a} 部，下次從第 {page} 頁續跑。要續跑還是重新掃描？": "Found an unfinished scan: {a} collected, resuming from page {page}. Resume or restart?",
+    "已有完整清單 {a} 部。重新掃描期間不會覆蓋它，掃完才換新清單；中途取消清單保持原樣。": "A complete list of {a} already exists. Rescanning does not overwrite it until finished; cancelling midway keeps it as-is.",
+    "輸入女優名後按新增（或 Enter）": "Type an actress name, then Add (or Enter)",
+    "輸入標籤後按新增（或 Enter），可自創": "Type a tag, then Add (or Enter); custom tags allowed",
+    "（手動）": " (manual)",
+    "{name}（{n} 部）": "{name} ({n})",
+    "資料夾新名稱": "New folder name",
+    "刪除資料夾「{name}」？影片本身與站方收藏不受影響。": "Delete folder “{name}”? The videos and your site favourites are unaffected.",
+    "站方限流": "Site rate limit",
+    "女優名稱都已解析，沒有需要修復的。{extra}": "All actress names are resolved; nothing to repair.{extra}",
+    "（另有 {n} 筆舊資料沒有站方 ID，無法修復，需重抓該片標籤。）": " ({n} old entries have no site ID and cannot be repaired; refetch those videos' tags.)",
+    "發現 {a} 位女優名稱未解析（被誤抓成「選片」等導覽文字），影響 {films} 部。\n修復只需抓這 {a} 個女優頁（約 {min} 分鐘），不用重抓影片。\n會先只抓 1 位給你驗證，正確才繼續；限流會立即停，已修好的保留。繼續？": "Found {a} unresolved actress names (misparsed as navigation text like “選片”), affecting {films} videos.\nRepair only fetches these {a} actress pages (~{min} minutes), not the videos.\nIt fetches 1 first for your verification and continues only if correct; rate limiting stops it immediately and repaired names are kept. Continue?",
+    "站方限流中，已停止。等網站恢復正常瀏覽後再按修復續跑，已標記的保留。": "Site rate limit; stopped. Run repair again after the site browses normally; markings are kept.",
+    "第 {n} 位女優頁不存在（404），已標記跳過，試下一位…": "Actress page #{n} does not exist (404); marked and skipped, trying the next…",
+    "女優頁解析不到姓名，已停止、沒有繼續抓。請截圖下面這段給我（遮住不想露出的標題）：": "No name parsed from the actress page; stopped without fetching more. Screenshot the following for me (cover any titles you do not want shown):",
+    "完成。{dead}{fail}{remain}": "Done. {dead}{fail}{remain}",
+    "{n} 位女優頁站方已不存在（404），已標記不再重試，名稱維持未解析但不擋修復。": "{n} actress pages no longer exist on the site (404); marked to not retry, names stay unresolved but do not block repair.",
+    "另有 {n} 位抓取失敗，稍後再按修復重試。": "{n} more fetches failed; run repair again later to retry. ",
+    "尚有 {n} 位未解析。": "{n} still unresolved.",
+    "沒有其他未解析女優了。": "No other unresolved actresses.",
+    "驗證第 1 位（收藏中 {count} 部）：解析出「{name}」（來源 {source}；你的收藏標題中有 {inTitles} 部含此名）。\n正確按「確定」繼續修復其餘 {rest} 位；不對按「取消」，我不會繼續抓。": "Verify the first one ({count} videos in your favourites): parsed as “{name}” (source {source}; {inTitles} of your favourite titles contain this name).\nIf correct, press OK to repair the remaining {rest}; if wrong, press Cancel and nothing more is fetched.",
+    "你取消了驗證，未套用、未繼續抓。請截圖下面這段給我（遮住不想露出的標題）：": "You cancelled verification; nothing applied or fetched. Screenshot the following for me (cover any titles you do not want shown):",
+    "ID {id}…（{count} 部）解析不到姓名，候選：{cands}": "ID {id}… ({count} videos) no name parsed, candidates: {cands}",
+    "ID {id}…（{count} 部）抓取失敗：{reason}": "ID {id}… ({count} videos) fetch failed: {reason}",
+    "修復中：{a} / {b} 位（成功 {ok}、失敗 {fail}）…": "Repairing: {a} / {b} (ok {ok}, failed {fail})…",
+    "{head}本次修復 {a} / {b} 位女優，更新 {films} 部片的名稱{dead}{fail}{remain}{diag}": "{head}Repaired {a} / {b} actresses this run, updated names on {films} videos{dead}{fail}{remain}{diag}",
+    "站方限流，已立即停止。等恢復後再按修復，只會續抓未修好的。": "Site rate limit; stopped immediately. Run repair after recovery; only unrepaired ones are fetched. ",
+    "已取消。": "Cancelled. ",
+    "完成。": "Done. ",
+    "；{n} 位女優頁不存在（404）已標記不再重試": "; {n} actress pages missing (404), marked to not retry",
+    "；{n} 位解析不到姓名（維持未解析）": "; {n} names could not be parsed (stay unresolved)",
+    "；尚有 {n} 位未解析。": "; {n} still unresolved.",
+    "；全部女優名稱已解析。": "; all actress names resolved.",
+    "失敗明細（可貼到 GitHub Issues）：": "Failure details (paste into GitHub Issues):",
+    "收藏 {a} 部、女優ID {b} 個": "{a} favourites, {b} actress IDs",
+    "無女優資料影片：{a} 部；無有效女優名影片：{b} 部": "Videos with no actress data: {a}; videos with no usable actress name: {b}",
+    "未解析女優ID：{a} 個（影響 {films} 部）；女優頁已不存在：{dead} 個": "Unresolved actress IDs: {a} (affecting {films} videos); actress pages gone: {dead}",
+    "同名多ID（可能是不同人同名、或同一人多頁）：{n} 組": "Same name, multiple IDs (different people or multiple pages): {n} groups",
+    "  {name}：{ids} 個ID、{films} 部": "  {name}: {ids} IDs, {films} videos",
+    "同ID多名（同一ID被解析成不同名字）：{n} 個": "Same ID, multiple names (one ID parsed as different names): {n}",
+    "  ID {id}…：{names}（{films} 部）": "  ID {id}…: {names} ({films} videos)",
+    "疑似截斷ID（舊版解析截斷 slug，可能合併不同人）：{n} 個": "Suspected truncated IDs (old parser truncated slugs, may merge different people): {n}",
+    "  {id}：{films} 部，名稱 {names}": "  {id}: {films} videos, names {names}",
+    "未解析": "unresolved",
+    "純英文短名（需確認是否完整姓名）：{names}": "Short English-only names (check if full names): {names}",
+    "無": "none",
+    "手動歸類筆數：{a}；女優名快取與收藏不一致：{b} 個": "Manual classification entries: {a}; actress-name cache mismatches: {b}",
+    "將重抓 {n} 部影片頁，修正疑似截斷的女優ID與未解析女優（約 {min} 分鐘，單線限速、可取消，手動歸類保留）。繼續？": "Refetch {n} video pages to fix suspected truncated actress IDs and unresolved actresses (~{min} minutes, single-threaded, cancellable, manual classification kept). Continue?",
+    "重抓中：{a} / {b}（ID已修正 {fixed} 部、有女優名 {named} 部）…": "Refetching: {a} / {b} (IDs fixed on {fixed}, actress names on {named})…",
+    "{head}重抓 {n} 部：女優ID已修正 {fixed} 部、有有效女優名 {named} 部、仍無 {still}{fail}。\n重抓後稽核：未解析ID {unresolved} 個、同名多ID {homonyms} 組、同ID多名 {multi} 個、疑似截斷ID {suspicious} 個。{next}": "{head}Refetched {n}: actress IDs fixed on {fixed}, usable actress names on {named}, still none on {still}{fail}.\nPost-refetch audit: {unresolved} unresolved IDs, {homonyms} same-name groups, {multi} same-ID-multiple-names, {suspicious} suspected truncated IDs.{next}",
+    "站方限流，已立即停止，已抓的保留。": "Site rate limit; stopped immediately, fetched data kept. ",
+    "，失敗 {n} 部": ", {n} failed",
+    "再按「修復女優名」處理剩下的未解析ID；失敗明細會列出原因。": "Run Repair actress names for the remaining unresolved IDs; failure details list the reasons.",
+    "重抓可疑影片（{n} 部）": "Refetch suspicious videos ({n})",
+    "沒有未分類女優的影片，每部都有至少一位有效女優名。": "No videos without a classified actress; every video has at least one usable actress name.",
+    "有 {n} 部影片沒有有效女優名，將逐部重抓這些影片頁（約 {min} 分鐘，單線限速、可取消）。繼續？": "{n} videos have no usable actress name; their pages will be refetched one by one (~{min} minutes, single-threaded, cancellable). Continue?",
+    "仍抓不到的樣本結構：/models/ 連結共 {a} 條（h6 內 {b} 條、導覽區 {c} 條），h6 元素 {d} 個，本次解析女優 {e} 位。": "Sample structure still not captured: {a} /models/ links ({b} inside h6, {c} in navigation), {d} h6 elements, {e} actresses parsed this time.",
+    "補抓中：{a} / {b}（找回女優名 {ok} 部、仍無 {none} 部）…": "Fetching: {a} / {b} (actress names recovered on {ok}, still none on {none})…",
+    "{head}共 {n} 部：找回有效女優名 {ok} 部、仍無 {none} 部{dead}{fail}。{diag}{more}": "{head}{n} total: usable actress names recovered on {ok}, still none on {none}{dead}{fail}.{diag}{more}",
+    "，頁面不存在 {n} 部已標記": ", {n} missing pages marked",
+    "請把這段貼到 GitHub Issues，我照結構修解析。": "Paste this into GitHub Issues and I will fix the parser to match the structure.",
+    "另有 {n} 位女優名未解析，按「修復女優名」處理。": "{n} more actress names unresolved; run Repair actress names.",
+    "全部 {a} 部標籤都已抓過，其中 {b} 部有標籤。{more}": "Tags already fetched for all {a}; {b} have tags. {more}",
+    "另有 {n} 位女優名稱未解析，請按「修復女優名」按鈕（只抓女優頁）。": "{n} more actress names unresolved; use the Repair actress names button (actress pages only).",
+    "女優名稱也都已解析。": "Actress names are all resolved too.",
+    "將逐部抓取 {n} 部的女優與站方標籤（約 {min} 分鐘，可取消，已抓的會保留）。繼續？": "Fetch actresses and site tags for {n} videos one by one (~{min} minutes, cancellable, fetched data kept). Continue?",
+    "抓取中：{a} / {b}（失敗 {fail} 部、頁面不存在 {dead} 部）…": "Fetching: {a} / {b} ({fail} failed, {dead} pages missing)…",
+    "未知錯誤": "Unknown error",
+    "抓取中：{a} / {b}（失敗 {fail} 部）…": "Fetching: {a} / {b} ({fail} failed)…",
+    "{head}目前 {got} / {all} 部有資料，其中 {withTags} 部抓到標籤、{withActresses} 部抓到女優{dead}{fail}{more}。": "{head}{got} / {all} now have data; {withTags} have tags, {withActresses} have actresses{dead}{fail}{more}.",
+    "站方限流（Error 1015），已立即停止。請等網站恢復正常瀏覽後再按補抓續跑，已抓資料保留。": "Site rate limit (Error 1015); stopped immediately. Run fetch again after the site browses normally; fetched data is kept. ",
+    "，{n} 部站方頁面不存在（404）已標記、不再重試": ", {n} site pages missing (404), marked to not retry",
+    "，本次失敗 {n} 部（{reasons}；下次補抓會重試）": ", {n} failed this run ({reasons}; retried next fetch)",
+    "。另有 {n} 位女優名稱未解析，請按「修復女優名」按鈕只修女優頁，不用等標籤補抓完成、不用重抓影片。": ". {n} more actress names unresolved; use Repair actress names to fix actress pages only — no need to wait for tag fetching or refetch videos",
+    "樣本驗證（新解析 vs 舊存檔）：": "Sample verification (new parse vs old data):",
+    "站方限流，已停止驗證。": "Site rate limit; verification stopped.",
+    "第 {n} 部：新標籤 {tags} 個、女優 {actresses} 位（頁面直接給完整姓名 {named} 位，其餘補抓時解析）；舊存檔標籤 {oldTags} 個": "#{n}: {tags} new tags, {actresses} actresses ({named} full names given directly on page, rest resolved during fetch); {oldTags} tags in old data",
+    "第 {n} 部：抓取失敗 {reason}": "#{n}: fetch failed {reason}",
+    "判讀：新標籤每部約 5–25 個＝正確；若仍破百＝解析還沒修好，先別全量重抓，把這段貼到 GitHub Issues。": "Reading: ~5–25 new tags per video = correct; still over a hundred = parser not fixed yet — do not refetch everything, paste this into GitHub Issues.",
+    "匯入失敗：{reason}。未更動任何本機資料。": "Import failed: {reason}. No local data changed.",
+    "匯入完成：合併 {n} 筆喜愛等級（以番號 slug 對應），資料夾與女優／標籤一併合併。": "Import complete: merged {n} ratings (matched by slug); folders and actress/tags merged too.",
+    "已同步 {n} 部新收藏": "Synced {n} new favourites",
+    "同步了 {n} 部新收藏": "Synced {n} new favourites",
+    "同步失敗：{reason}": "Sync failed: {reason}",
+    "本機 {local} 部，站方 {site} 部，本機多了 {diff} 部，可能是已取消收藏。\n要完整掃描比對、確認後移除嗎？": "{local} local, {site} on site — {diff} extra locally, possibly unfavourited.\nFully scan to compare and remove after confirmation?",
+    "沒有新收藏，已是最新": "No new favourites; already up to date",
+    "已同步 {n} 部新收藏到本機清單": "Synced {n} new favourites into the local list",
+    "卡片{n} 解析結果：觀看={views} 愛心={hearts}": "Card {n} parse: views={views} hearts={hearts}",
+    "卡片{n} p 元素數={count}": "Card {n} p elements={count}",
+    "  p{n} 子元素：[{kids}]": "  p{n} children: [{kids}]",
+    "  卡片文字（遮罩）：{text}": "  Card text (masked): {text}",
+    "（無法推導）": "(cannot derive)",
+    "本頁卡片：{cards} 張，DOM 直接帶預覽網址：{withPreview} 張": "Cards on this page: {cards}, with preview URL in DOM: {withPreview}",
+    "封面網址型態（遮罩）：{pattern}": "Cover URL pattern (masked): {pattern}",
+    "（未抓到）": "(not captured)",
+    "推導預覽型態（遮罩）：{pattern}": "Derived preview pattern (masked): {pattern}",
+    "DOM 預覽候選型態：": "DOM preview candidate patterns:",
+    "（無，預覽可能是 hover 時才由站方 JS 注入；先在原站卡片上停留滑鼠播一次預覽，再按本按鈕）": "(none — previews may be injected by site JS on hover; hover a site card to play a preview first, then press this button)",
+    "已快取預覽：{n} 部": "Cached previews: {n}",
+    "第一次確認：將清除本機資料（收藏快取 {items} 部、喜愛等級 {ratings} 筆、資料夾、女優/標籤資料、隨機佇列）。\nGM 儲存與 localStorage 副本都會清除，自動備份檔案連結一併移除。站方收藏不受影響；未匯出的喜愛等級與手動歸類將無法復原。": "First confirmation: clear local data ({items} cached favourites, {ratings} ratings, folders, actress/tag data, random queue).\nBoth GM storage and the localStorage copy are cleared and the auto-backup file link is removed. Site favourites are unaffected; unexported ratings and manual classification cannot be recovered.",
+    "清除確認字": "CLEAR",
+    "第二次確認：這是不可復原的操作。\n請輸入「{word}」後按確定，才會真的刪除。": "Second confirmation: this cannot be undone.\nType “{word}” and press OK to actually delete.",
+    "localStorage 鏡像寫入失敗（可能配額不足），GM 儲存資料完整。請到工具→儲存診斷查看。": "localStorage mirror write failed (possibly quota); GM storage data is complete. See Tools → Storage diagnostics.",
+    "GM 儲存寫入失敗，資料可能未存入。請先匯出 JSON 備份，再到工具→儲存診斷查看。": "GM storage write failed; data may not be saved. Export a JSON backup first, then see Tools → Storage diagnostics.",
+    "GM 儲存鏡像寫入失敗，localStorage 資料仍完整。請到工具→儲存診斷查看。": "GM storage mirror write failed; localStorage data is complete. See Tools → Storage diagnostics.",
+    "一天後再提醒": "Remind me tomorrow",
+    "以 GM 為準重新同步鏡像": "Resync mirror from GM",
+    "修復女優名稱": "Repair actress names",
+    "停用自動備份": "Disable auto-backup",
+    "偵測到儲存資料損壞，已用另一份副本修復。建議匯出 JSON 備份確認。": "Corrupted storage data detected and repaired from the other copy. Export a JSON backup to confirm.",
+    "偵測到舊版錯誤計數（觀看數幾乎全小於 1,000），自動重新掃描修復中…": "Old incorrect counts detected (views almost all under 1,000); auto-rescanning to repair…",
+    "儲存歸類": "Save classification",
+    "先抓 1 位驗證解析…": "Fetching 1 first to verify parsing…",
+    "切換讀取到 GM（第二階段）": "Switch reads to GM (phase 2)",
+    "刪除": "Delete",
+    "加入資料夾": "Add to folder",
+    "匯入失敗：檔案不是有效的 JSON 備份。": "Import failed: file is not a valid JSON backup.",
+    "匯入失敗：檔案超過 20MB，不像本工具的備份檔。": "Import failed: file over 20MB, not a backup from this tool.",
+    "匯出 Excel（含圖片）": "Export Excel (with covers)",
+    "匯出圖片包": "Export cover ZIP",
+    "取消": "Cancel",
+    "取消（不刪除任何資料）": "Cancel (delete nothing)",
+    "取消（保留已修復）": "Cancel (keep repairs)",
+    "取消（保留已抓）": "Cancel (keep fetched)",
+    "同步收藏中…": "Syncing favourites…",
+    "女優": "Actresses",
+    "女優名稽核": "Actress name audit",
+    "完成": "Done",
+    "尚無上一部紀錄。": "No previous video recorded.",
+    "尚無女優資料": "No actress data yet",
+    "尚無本機收藏資料，請先「掃描全部收藏並匯出」。": "No local favourites data yet; run Scan all favourites & export first.",
+    "尚無本機清單。": "No local list yet.",
+    "尚無標籤": "No tags yet",
+    "尚無縮圖資料，請先用 1.4.0 重新掃描（會抓縮圖網址）。": "No cover data yet; rescan with 1.4.0 first (captures cover URLs).",
+    "尚無縮圖資料，請先重新掃描。": "No cover data yet; rescan first.",
+    "尚無資料夾。": "No folders yet.",
+    "尚無資料夾，先在下方建立。": "No folders yet; create one below.",
+    "已切換讀取到 GM": "Reads switched to GM",
+    "已取消清除，本機資料未更動。": "Clear cancelled; local data unchanged.",
+    "已延後儲存遷移，可隨時從工具→儲存診斷開始": "Storage migration postponed; start anytime from Tools → Storage diagnostics",
+    "已延後切換，可隨時從工具→儲存診斷開始": "Switch postponed; start anytime from Tools → Storage diagnostics",
+    "已延後清除，可隨時從工具→儲存診斷開始": "Cleanup postponed; start anytime from Tools → Storage diagnostics",
+    "建立": "Create",
+    "建立並加入": "Create & add",
+    "恢復 localStorage 鏡像": "Restore localStorage mirror",
+    "手動歸類": "Manual classification",
+    "掃描全部收藏": "Scan all favourites",
+    "改名": "Rename",
+    "新增女優": "Add actress",
+    "新增標籤": "Add tag",
+    "新資料夾名稱": "New folder name",
+    "本機儲存空間不足，資料可能未存入。請先匯出 JSON 備份，再清除瀏覽器網站資料後匯入。": "Local storage is full; data may not be saved. Export a JSON backup first, then clear site data and import it back.",
+    "本機資料已清除。": "Local data cleared.",
+    "標籤": "Tags",
+    "此瀏覽器不支援指定備份檔案，自動備份會改為下載 JSON 到下載資料夾。": "This browser cannot pick a backup file; auto-backup will download JSON to your downloads folder instead.",
+    "此瀏覽器不支援選資料夾，請改用選檔案或自動下載模式。": "This browser cannot pick a folder; use file picking or auto-download mode.",
+    "沒有可疑或未解析女優的影片需要重抓。": "No videos with suspicious or unresolved actresses need refetching.",
+    "沒有可隨機播放的收藏。請先掃描全部收藏，或放寬目前篩選範圍。": "No favourites available for random play. Scan all favourites first, or widen the current filter.",
+    "注意：喜愛等級只存在這台瀏覽器的本機儲存，清除瀏覽器資料會遺失；JSON 匯出檔就是你的備份，請定期匯出保存。": "Note: ratings live only in this browser's local storage and are lost if browser data is cleared; the JSON export is your backup — export it regularly.",
+    "洗牌佇列已重置，下次隨機播放會重新洗牌。": "Shuffle queue reset; next random play reshuffles.",
+    "清除 localStorage 舊副本（第三階段）": "Clear old localStorage copy (phase 3)",
+    "準備下載縮圖…": "Preparing cover download…",
+    "準備中…": "Preparing…",
+    "準備掃描…": "Preparing scan…",
+    "直抓模式第一頁失敗，改用點頁碼模式續跑…": "Direct mode failed on page 1; continuing with page-click mode…",
+    "立即匯出 JSON": "Export JSON now",
+    "立即匯出 JSON 備份": "Export JSON backup now",
+    "站方限流中，同步已停止，等恢復後再試": "Site rate limit; sync stopped, retry after recovery",
+    "第二次確認：這是不可復原的操作。\\n請輸入「清除」兩個字後按確定，才會真的刪除。": "Second confirmation: this cannot be undone.\nType “CLEAR” and press OK to actually delete.",
+    "管理資料夾": "Manage folders",
+    "自動備份寫入失敗，請到工具→備份設定重新授權或切換路徑": "Auto-backup write failed; re-authorize or change the path in Tools → Backup settings",
+    "自動備份已停用": "Auto-backup disabled",
+    "自動備份已啟用": "Auto-backup enabled",
+    "自動備份已啟用，之後有新收藏會自動寫入備份檔": "Auto-backup enabled; new favourites will be written to the backup file automatically",
+    "舊副本已清除": "Old copy cleared",
+    "補抓女優／標籤": "Fetch actresses/tags",
+    "補抓未分類女優": "Fetch unclassified actresses",
+    "複製並驗證中…": "Copying and verifying…",
+    "複製報告": "Copy report",
+    "計數解析診斷": "Count parsing diagnostics",
+    "記得備份收藏資料": "Remember to back up your favourites",
+    "設定自動備份": "Set up auto-backup",
+    "資料夾版本備份已啟用，保留最近 7 份": "Folder version backup enabled, keeping the latest 7",
+    "逐頁讀取收藏清單（番號、標題、連結、片長等），每頁自動存 checkpoint 到本機，中斷可續跑。掃描不會新增、刪除或移動你的站方收藏，也不會把資料送出瀏覽器。": "Reads the favourites list page by page (code, title, link, duration, etc.), saving a local checkpoint each page so it can resume after interruption. Scanning never adds, deletes or moves your site favourites, and sends no data out of the browser.",
+    "選資料夾（保留 7 份版本）": "Choose folder (keep 7 versions)",
+    "重抓可疑女優影片": "Refetch suspicious actress videos",
+    "重新複製並驗證": "Re-copy and verify",
+    "開始雙寫遷移": "Start dual-write migration",
+    "雙寫已啟用": "Dual-write enabled",
+    "預覽格式偵測": "Preview format detection",
+    "預覽網址推導連續失敗，已停用。請回收藏頁按工具列「偵測預覽格式」，把結果貼到 GitHub Issues，我照真實結構修。": "Preview URL derivation kept failing and is disabled. Press Detect preview format in the favourites toolbar and paste the result into GitHub Issues; I will fix it to match the real structure.",
+    "驗證並切換中…": "Verifying and switching…",
+    "驗證並清除中…": "Verifying and clearing…",
+    "點名稱旁的 × 可移除。手動補的女優與標籤，之後補抓/修復不會覆蓋或加回已移除的。": "Click × next to a name to remove it. Manually added actresses/tags are not overwritten by later fetching/repair, and removed ones are not added back.",
+    "隨機抽一部": "Random pick",
+    "換一批": "Reshuffle",
+    "切換備份路徑": "Change backup path",
+    "取消掃描（保留 checkpoint）": "Cancel scan (keep checkpoint)",
+    "繼續掃描（補完清單）": "Continue scan (finish list)",
+    "重新掃描": "Rescan",
+    "重新掃描全部": "Rescan all",
+    "依目前篩選範圍與隨機模式抽一部": "Pick one from the current filter scope and random mode",
+    "重新洗牌隨機佇列": "Reshuffle the random queue",
+    "下載完整 JSON 備份（評級、資料夾、分類）": "Download the full JSON backup (ratings, folders, classification)",
+    "改選自動備份要寫入的檔案位置": "Choose a different file for auto-backup",
+    "停止自動寫入備份檔，提醒仍可保留": "Stop writing the backup file automatically; reminders can stay",
+    "停止掃描，已抓進度保留可續跑": "Stop scanning; fetched progress is kept for resuming",
+    "從上次進度繼續掃描收藏": "Resume scanning favourites from last progress",
+    "從第一頁重新掃描全部收藏": "Rescan all favourites from page 1",
+    "關閉視窗，不更動資料": "Close the dialog without changing data",
+    "選一個檔案，之後有新收藏自動寫入 JSON 備份": "Choose a file; new favourites are written to the JSON backup automatically",
+    "啟用自動備份": "Enable auto-backup"
+  });
+  Object.assign(I18N['zh-CN'], {
+    "📁 {name}（{n}）": "📁 {name}（{n}）",
+    "番號": "番号",
+    "標題": "标题",
+    "連結": "连结",
+    "片長": "片长",
+    "觀看數": "观看数",
+    "愛心數": "爱心数",
+    "喜愛等級": "喜爱等级",
+    "縮圖": "缩图",
+    "縮圖連結": "缩图连结",
+    "開啟": "开启",
+    "圖片": "图片",
+    "收藏": "收藏",
+    "未解析女優": "未解析女优",
+    "{name}（名稱未解析）": "{name}（名称未解析）",
+    "未解析女優（{id}）": "未解析女优（{id}）",
+    "檔案內容不是有效的備份物件": "档案内容不是有效的备份物件",
+    "items 欄位格式錯誤": "items 栏位格式错误",
+    "items 筆數異常（超過 20,000）": "items 笔数异常（超过 20,000）",
+    "items 第 {n} 筆 slug 格式錯誤": "items 第 {n} 笔 slug 格式错误",
+    "items 第 {n} 筆 url 不是站方影片網址": "items 第 {n} 笔 url 不是站方影片网址",
+    "items 第 {n} 筆縮圖網址不是站方 CDN": "items 第 {n} 笔缩图网址不是站方 CDN",
+    "items 第 {n} 筆標題格式錯誤": "items 第 {n} 笔标题格式错误",
+    "ratings 欄位格式錯誤": "ratings 栏位格式错误",
+    "folders 欄位格式錯誤": "folders 栏位格式错误",
+    "meta 欄位格式錯誤": "meta 栏位格式错误",
+    "檔案裡沒有可匯入的資料（items/ratings/folders/meta 皆缺）": "档案里没有可导入的数据（items/ratings/folders/meta 皆缺）",
+    "一致": "一致",
+    "兩邊皆無": "两边皆无",
+    "僅 localStorage": "仅 localStorage",
+    "僅 GM": "仅 GM",
+    "不一致": "不一致",
+    "儲存階段：{phase}": "储存阶段：{phase}",
+    "尚未遷移（僅 localStorage）": "尚未迁移（仅 localStorage）",
+    "雙寫中（讀 localStorage，鏡像 GM）": "双写中（读 localStorage，镜像 GM）",
+    "僅 GM 儲存（localStorage 舊副本已清除）": "仅 GM 储存（localStorage 旧副本已清除）",
+    "雙寫中（讀 GM 儲存，鏡像 localStorage）": "双写中（读 GM 储存，镜像 localStorage）",
+    "GM 儲存：{state}": "GM 储存：{state}",
+    "可用": "可用",
+    "不可用（退回 localStorage）": "不可用（退回 localStorage）",
+    "收藏 {a} 部 · 評級 {b} 筆": "收藏 {a} 部 · 评级 {b} 笔",
+    "localStorage 合計 {a} bytes · GM 合計 {b} bytes": "localStorage 合计 {a} bytes · GM 合计 {b} bytes",
+    "僅 GM（預期）": "仅 GM（预期）",
+    "{key}：{label}（local {a} / GM {b} bytes{hash}）": "{key}：{label}（local {a} / GM {b} bytes{hash}）",
+    "GM 另有未登記鍵 {n} 個：{keys}": "GM 另有未登记键 {n} 个：{keys}",
+    "驗證通過：{n} 個鍵兩邊一致": "验证通过：{n} 个键两边一致",
+    "驗證未通過，localStorage 資料未更動": "验证未通过，localStorage 数据未更动",
+    "同步未通過，GM 資料未更動": "同步未通过，GM 数据未更动",
+    "localStorage 鏡像已恢復並驗證一致": "localStorage 镜像已恢复并验证一致",
+    "恢復未通過，GM 資料未更動": "恢复未通过，GM 数据未更动",
+    "儲存雙寫遷移（第一階段）": "储存双写迁移（第一阶段）",
+    "目前 {n} 部收藏與評級、資料夾、分類資料存在 localStorage（約 5MB 上限，站方腳本也讀得到）。這一階段只把資料<b>複製一份</b>到 Tampermonkey 儲存並逐鍵驗證，之後每次寫入兩邊同步；讀取仍用 localStorage，行為不變，裝回舊版即可回滾，不會遺失資料。": "目前 {n} 部收藏与评级、资料夹、分类数据存在 localStorage（约 5MB 上限，站方脚本也读得到）。这一阶段只把数据<b>复制一份</b>到 Tampermonkey 储存并逐键验证，之后每次写入两边同步；读取仍用 localStorage，行为不变，装回旧版即可回滚，不会遗失数据。",
+    "開始前請先匯出 JSON 備份並確認檔案已存好。": "开始前请先导出 JSON 备份并确认档案已存好。",
+    "1. 匯出 JSON 備份": "1. 导出 JSON 备份",
+    "2. 備份已存好，開始複製並驗證": "2. 备份已存好，开始复制并验证",
+    "稍後再說": "稍后再说",
+    "驗證通過：{a} 個鍵兩邊完全一致，{b} 個鍵兩邊皆無；合計 {bytes} bytes 已複製到 GM 儲存。收藏 {items} 部、評級 {ratings} 筆。之後寫入會雙寫，讀取仍以 localStorage 為準。": "验证通过：{a} 个键两边完全一致，{b} 个键两边皆无；合计 {bytes} bytes 已复制到 GM 储存。收藏 {items} 部、评级 {ratings} 笔。之后写入会双写，读取仍以 localStorage 为准。",
+    "驗證未通過（{reason}），已維持僅 localStorage，資料未更動。請先確認 JSON 備份，再到工具→儲存診斷查看各鍵狀態。": "验证未通过（{reason}），已维持仅 localStorage，数据未更动。请先确认 JSON 备份，再到工具→储存诊断查看各键状态。",
+    "兩邊不一致": "两边不一致",
+    "儲存遷移（第二階段：切換讀取）": "储存迁移（第二阶段：切换读取）",
+    "雙寫已驗證通過。目前 {n} 部收藏讀取自 localStorage。這一階段把讀取來源切到 Tampermonkey 儲存（站方腳本讀不到、容量大得多），localStorage 繼續同步鏡像；切換前會重新複製並逐鍵驗證，不一致就不切換、維持現況。": "双写已验证通过。目前 {n} 部收藏读取自 localStorage。这一阶段把读取来源切到 Tampermonkey 储存（站方脚本读不到、容量大得多），localStorage 继续同步镜像；切换前会重新复制并逐键验证，不一致就不切换、维持现况。",
+    "2. 備份已存好，驗證並切換讀取": "2. 备份已存好，验证并切换读取",
+    "切換完成：{a} 個鍵兩邊完全一致，{b} 個鍵兩邊皆無；收藏 {items} 部、評級 {ratings} 筆。之後讀取以 GM 儲存為準，localStorage 繼續鏡像。": "切换完成：{a} 个键两边完全一致，{b} 个键两边皆无；收藏 {items} 部、评级 {ratings} 笔。之后读取以 GM 储存为准，localStorage 继续镜像。",
+    "驗證未通過（{reason}），已維持讀取 localStorage，資料未更動。請到工具→儲存診斷查看各鍵狀態。": "验证未通过（{reason}），已维持读取 localStorage，数据未更动。请到工具→储存诊断查看各键状态。",
+    "儲存遷移（第三階段：清除舊副本）": "储存迁移（第三阶段：清除旧副本）",
+    "目前 {n} 部收藏讀取自 GM 儲存，localStorage 還留著一份鏡像副本。這一階段驗證兩邊一致後刪除 localStorage 舊副本，之後只寫 GM：站方腳本讀不到、也不再受約 5MB 配額限制。": "目前 {n} 部收藏读取自 GM 储存，localStorage 还留着一份镜像副本。这一阶段验证两边一致后删除 localStorage 旧副本，之后只写 GM：站方脚本读不到、也不再受约 5MB 配额限制。",
+    "注意：裝回 v1.26.0 仍可讀 GM 並自動重建鏡像；裝回 v1.25.0 以下會看到空資料，需匯入 JSON 備份還原。儲存診斷裡也可隨時「恢復 localStorage 鏡像」。": "注意：装回 v1.26.0 仍可读 GM 并自动重建镜像；装回 v1.25.0 以下会看到空数据，需导入 JSON 备份还原。储存诊断里也可随时「恢复 localStorage 镜像」。",
+    "2. 備份已存好，驗證並清除舊副本": "2. 备份已存好，验证并清除旧副本",
+    "清除完成：localStorage 釋出 {bytes} bytes，GM 儲存內容驗證未變；收藏 {items} 部、評級 {ratings} 筆。之後只寫 GM 儲存。": "清除完成：localStorage 释出 {bytes} bytes，GM 储存内容验证未变；收藏 {items} 部、评级 {ratings} 笔。之后只写 GM 储存。",
+    "未完成（{reason}），已維持雙寫鏡像，資料未更動。請到工具→儲存診斷查看各鍵狀態。": "未完成（{reason}），已维持双写镜像，数据未更动。请到工具→储存诊断查看各键状态。",
+    "驗證不一致": "验证不一致",
+    "評級有變更": "评级有变更",
+    "資料夾有變更": "资料夹有变更",
+    "手動歸類有變更": "手动归类有变更",
+    "已移除取消收藏，資料有變更尚未備份": "已移除取消收藏，数据有变更尚未备份",
+    "資料有變更尚未備份": "数据有变更尚未备份",
+    "指定備份檔案失敗（{reason}）。\n\n改用自動下載模式嗎？之後有新收藏會自動下載 JSON 到下載資料夾。": "指定备份档案失败（{reason}）。\n\n改用自动下载模式吗？之后有新收藏会自动下载 JSON 到下载资料夹。",
+    "設定資料夾備份失敗：{reason}": "设定资料夹备份失败：{reason}",
+    "已自動備份收藏資料（{n} 部）": "已自动备份收藏数据（{n} 部）",
+    "收藏資料有變更": "收藏数据有变更",
+    "{reason}，目前本機有 {n} 部收藏{last}。評級、資料夾與手動歸類只存在這台瀏覽器，清除網站資料就會遺失。": "{reason}，目前本机有 {n} 部收藏{last}。评级、资料夹与手动归类只存在这台浏览器，清除网站数据就会遗失。",
+    "，上次備份是 {time}": "，上次备份是 {time}",
+    "，還沒有備份紀錄": "，还没有备份纪录",
+    "目前收藏 {n} 部；{last}": "目前收藏 {n} 部；{last}",
+    "上次備份 {time}{dirty}": "上次备份 {time}{dirty}",
+    "（之後有變更，尚未備份）": "（之后有变更，尚未备份）",
+    "（已是最新）": "（已是最新）",
+    "尚無備份紀錄": "尚无备份纪录",
+    "自動備份：{state}；變更提醒：{remind}": "自动备份：{state}；变更提醒：{remind}",
+    "已啟用（{name}）": "已启用（{name}）",
+    "自動下載到下載資料夾": "自动下载到下载资料夹",
+    "（保留最近 7 份）": "（保留最近 7 份）",
+    "未啟用": "未启用",
+    "提醒開啟": "开启",
+    "提醒關閉": "关闭",
+    "切換備份檔案": "切换备份档案",
+    "啟用自動備份（選檔案）": "启用自动备份（选档案）",
+    "關閉變更提醒": "关闭变更提醒",
+    "開啟變更提醒": "开启变更提醒",
+    "將下載 {n} 張縮圖打包成 ZIP（估計約 {mb}MB），需要幾分鐘，期間不要關閉這個分頁。繼續？": "将下载 {n} 张缩图打包成 ZIP（估计约 {mb}MB），需要几分钟，期间不要关闭这个分页。继续？",
+    "圖片過小，可能是佔位圖": "图片过小，可能是占位图",
+    "下載縮圖中：{a} / {b}（失敗 {f} 張）…": "下载缩图中：{a} / {b}（失败 {f} 张）…",
+    "打包 ZIP 中（{n} 張圖片）…": "打包 ZIP 中（{n} 张图片）…",
+    "下載失敗（可手動補抓）：": "下载失败（可手动补抓）：",
+    "圖片清單.txt": "图片清单.txt",
+    "完成：{n} 張圖片已打包下載{fail}。": "完成：{n} 张图片已打包下载{fail}。",
+    "，{f} 張失敗（清單在 ZIP 內的{file}）": "，{f} 张失败（清单在 ZIP 内的{file}）",
+    "，無失敗": "，无失败",
+    "將下載 {n} 張縮圖、縮小後嵌入 Excel 檔案實體（估計檔案約 {mb}MB），需要幾分鐘，期間不要關閉分頁。繼續？": "将下载 {n} 张缩图、缩小后嵌入 Excel 档案实体（估计档案约 {mb}MB），需要几分钟，期间不要关闭分页。继续？",
+    "圖片過小": "图片过小",
+    "下載並縮小縮圖中：{a} / {b}（失敗 {f} 張）…": "下载并缩小缩图中：{a} / {b}（失败 {f} 张）…",
+    "打包 Excel 中（嵌入 {n} 張圖片）…": "打包 Excel 中（嵌入 {n} 张图片）…",
+    "完成：Excel 已下載，嵌入 {n} 張封面{fail}。檔案約 {mb}MB，開啟時載入較久屬正常。": "完成：Excel 已下载，嵌入 {n} 张封面{fail}。档案约 {mb}MB，开启时载入较久属正常。",
+    "，{f} 張下載失敗（該列縮圖欄保留公式）": "，{f} 张下载失败（该列缩图栏保留公式）",
+    "匯出 ▾": "导出 ▾",
+    "Excel（XLSX）": "Excel（XLSX）",
+    "JSON（完整備份）": "JSON（完整备份）",
+    "觀看/愛心數未抓到。": "观看/爱心数未抓到。",
+    "觀看數範圍 {a}–{b}，愛心數範圍 {c}。": "观看数范围 {a}–{b}，爱心数范围 {c}。",
+    "未抓到": "未抓到",
+    "警告：觀看數仍幾乎全小於 1,000，解析未生效，請截圖此訊息回報。": "警告：观看数仍几乎全小于 1,000，解析未生效，请截图此讯息回报。",
+    "HTTP {status}（站方限流，已停止抓取，請等恢復後再試）": "HTTP {status}（站方限流，已停止抓取，请等恢复后再试）",
+    "HTTP 401（可能登入逾時，請重新整理確認仍登入）": "HTTP 401（可能登入逾时，请重新整理确认仍登入）",
+    "站方限流（Error 1015），已停止抓取，請等恢復後再試": "站方限流（Error 1015），已停止抓取，请等恢复后再试",
+    "回應中解析不到收藏卡片": "回应中解析不到收藏卡片",
+    "抓取失敗": "抓取失败",
+    "警告：本機儲存寫入失敗（可能是 localStorage 配額不足）。已收集 {n} 筆仍在記憶體中，請先匯出 JSON 保存。": "警告：本机储存写入失败（可能是 localStorage 配额不足）。已收集 {n} 笔仍在记忆体中，请先导出 JSON 保存。",
+    "警告：本機儲存寫入失敗（可能是 localStorage 配額不足）。已收集 {n} 筆仍在記憶體中，請先匯出 JSON 保存，再考慮清除其他站台資料。": "警告：本机储存写入失败（可能是 localStorage 配额不足）。已收集 {n} 笔仍在记忆体中，请先导出 JSON 保存，再考虑清除其他站台数据。",
+    "直抓掃描中：第 {page} / {pages} 頁，已收集 {a} / {b} 部…": "直抓扫描中：第 {page} / {pages} 页，已收集 {a} / {b} 部…",
+    "直抓掃描中：第 {page} 頁，已收集 {a} 部（頁面未顯示總數）…": "直抓扫描中：第 {page} 页，已收集 {a} 部（页面未显示总数）…",
+    "第 {page} 頁回應與上一頁相同，站方可能忽略頁碼參數或節流中": "第 {page} 页回应与上一页相同，站方可能忽略页码参数或节流中",
+    "掃描完成：收集 {a} 部，與頁面顯示總數 {b} 相符。": "扫描完成：收集 {a} 部，与页面显示总数 {b} 相符。",
+    "掃描完成但筆數不一致：收集 {a} 部，頁面顯示總數 {b}（差 {diff} 部）。可能原因：掃描期間收藏有增減、重複 slug 去重。建議先匯出 JSON，再重新掃描一次對照。": "扫描完成但笔数不一致：收集 {a} 部，页面显示总数 {b}（差 {diff} 部）。可能原因：扫描期间收藏有增减、重复 slug 去重。建议先导出 JSON，再重新扫描一次对照。",
+    "掃描完成：收集 {a} 部（頁面未偵測到總數，無法核對完整性）。": "扫描完成：收集 {a} 部（页面未侦测到总数，无法核对完整性）。",
+    "封面已抓到 {a} / {b} 張。": "封面已抓到 {a} / {b} 张。",
+    "已取消掃描，checkpoint 保留 {a} 部（下次可從第 {page} 頁續跑）。": "已取消扫描，checkpoint 保留 {a} 部（下次可从第 {page} 页续跑）。",
+    "掃描已停止：{reason}": "扫描已停止：{reason}",
+    "站方拒絕請求": "站方拒绝请求",
+    "請等站方恢復或重新整理確認登入後再掃描。既有清單未更動。": "请等站方恢复或重新整理确认登入后再扫描。既有清单未更动。",
+    "直抓掃描停在第 {page} 頁，checkpoint 已保留 {a} 部。": "直抓扫描停在第 {page} 页，checkpoint 已保留 {a} 部。",
+    "錯誤：{reason}。重新整理收藏頁確認仍登入後，可按「繼續掃描」從 checkpoint 續跑。": "错误：{reason}。重新整理收藏页确认仍登入后，可按「继续扫描」从 checkpoint 续跑。",
+    "掃描中：第 {page} / {pages} 頁，已收集 {a} / {b} 部…": "扫描中：第 {page} / {pages} 页，已收集 {a} / {b} 部…",
+    "掃描中：第 {page} 頁，已收集 {a} 部（頁面未顯示總數）…": "扫描中：第 {page} 页，已收集 {a} 部（页面未显示总数）…",
+    "續跑停在前往第 {target} 頁途中（目前第 {page} 頁），checkpoint 已保留 {a} 部。": "续跑停在前往第 {target} 页途中（目前第 {page} 页），checkpoint 已保留 {a} 部。",
+    "前往第 {page} 頁失敗（原因：{reason}，嘗試 {n} 次）。重新整理收藏頁確認仍登入後，可再按「繼續掃描」。": "前往第 {page} 页失败（原因：{reason}，尝试 {n} 次）。重新整理收藏页确认仍登入后，可再按「继续扫描」。",
+    "第 {page} 頁未解析到任何收藏卡片，已停止並保留 checkpoint。": "第 {page} 页未解析到任何收藏卡片，已停止并保留 checkpoint。",
+    "頁面中找不到 href 符合 /videos/{slug}/ 的連結。可能是尚未登入、版面改版，或卡片連結型態改變。": "页面中找不到 href 符合 /videos/{slug}/ 的连结。可能是尚未登入、版面改版，或卡片连结型态改变。",
+    "掃描停在第 {page} 頁：找不到第 {next} 頁的頁碼元素，checkpoint 已保留，可稍後續跑。": "扫描停在第 {page} 页：找不到第 {next} 页的页码元素，checkpoint 已保留，可稍后续跑。",
+    "預期總頁數 {pages}，但頁面上找不到下一頁頁碼。": "预期总页数 {pages}，但页面上找不到下一页页码。",
+    "掃描停在第 {page} → {next} 頁：點擊頁碼後逾時未偵測到清單更換，checkpoint 已保留 {a} 部。": "扫描停在第 {page} → {next} 页：点击页码后逾时未侦测到清单更换，checkpoint 已保留 {a} 部。",
+    "已嘗試 {n} 次（原因：{reason}）。可能原因：站方 AJAX 載入較慢或節流、登入逾時。重新整理收藏頁確認仍登入後，可按「繼續掃描」從 checkpoint 續跑，不會重抓已收集的頁。": "已尝试 {n} 次（原因：{reason}）。可能原因：站方 AJAX 载入较慢或节流、登入逾时。重新整理收藏页确认仍登入后，可按「继续扫描」从 checkpoint 续跑，不会重抓已收集的页。",
+    "掃描完成但筆數不一致：收集 {a} 部，頁面顯示總數 {b}（差 {diff} 部）。可能原因：掃描期間收藏有增減、重複 slug 去重、或個別卡片連結型態不同。建議先匯出 JSON，再重新掃描一次對照。": "扫描完成但笔数不一致：收集 {a} 部，页面显示总数 {b}（差 {diff} 部）。可能原因：扫描期间收藏有增减、重复 slug 去重、或个别卡片连结型态不同。建议先导出 JSON，再重新扫描一次对照。",
+    "掃描完成：收集 {a} 部（頁面未偵測到總數，無法核對完整性；以「無下一頁」作為結束依據）。": "扫描完成：收集 {a} 部（页面未侦测到总数，无法核对完整性；以「无下一页」作为结束依据）。",
+    "掃描發生未預期錯誤，已保留 checkpoint。": "扫描发生未预期错误，已保留 checkpoint。",
+    "錯誤訊息：{reason}": "错误讯息：{reason}",
+    "(不可點擊?)": "(不可点击?)",
+    "診斷資訊（回報問題時請截圖這一段）\n停留頁碼：第 {page} 頁\n頁面上找到的頁碼元素：{found}\n說明：{note}": "诊断资讯（回报问题时请截图这一段）\n停留页码：第 {page} 页\n页面上找到的页码元素：{found}\n说明：{note}",
+    "（無）": "（无）",
+    "尚無本機清單，請先「掃描全部收藏並匯出」": "尚无本机清单，请先「扫描全部收藏并导出」",
+    "新收藏超過同步上限（500 頁），請改用重新掃描全部": "新收藏超过同步上限（500 页），请改用重新扫描全部",
+    "將完整掃描站方收藏（約 {pages} 頁、單線保守抓取約 {min} 分鐘），比對出已取消收藏但本機還留著的影片。\n掃描完成後會先列清單讓你確認，不會自動刪除。開始？": "将完整扫描站方收藏（约 {pages} 页、单线保守抓取约 {min} 分钟），比对出已取消收藏但本机还留着的影片。\n扫描完成后会先列清单让你确认，不会自动删除。开始？",
+    "已取消，未做任何刪除。": "已取消，未做任何删除。",
+    "掃描中：第 {page} 頁，已確認站方 {n} 部…": "扫描中：第 {page} 页，已确认站方 {n} 部…",
+    "檢查未完成：{reason}": "检查未完成：{reason}",
+    "檢查完成：站方 {a} 部，本機 {b} 部，沒有已取消收藏的殘留。": "检查完成：站方 {a} 部，本机 {b} 部，没有已取消收藏的残留。",
+    "站方 {a} 部，本機 {b} 部。\n以下 {n} 部已不在站方收藏中：\n{list}{more}\n\n從本機清單移除這 {n} 部？（評級與女優/標籤資料保留，之後重新收藏會自動接回）": "站方 {a} 部，本机 {b} 部。\n以下 {n} 部已不在站方收藏中：\n{list}{more}\n\n从本机清单移除这 {n} 部？（评级与女优/标签数据保留，之后重新收藏会自动接回）",
+    "…等共 {n} 部": "…等共 {n} 部",
+    "已移除 {a} 部，本機清單剩 {b} 部。": "已移除 {a} 部，本机清单剩 {b} 部。",
+    "找到未完成的掃描：已收集 {a} 部，下次從第 {page} 頁續跑。要續跑還是重新掃描？": "找到未完成的扫描：已收集 {a} 部，下次从第 {page} 页续跑。要续跑还是重新扫描？",
+    "已有完整清單 {a} 部。重新掃描期間不會覆蓋它，掃完才換新清單；中途取消清單保持原樣。": "已有完整清单 {a} 部。重新扫描期间不会覆盖它，扫完才换新清单；中途取消清单保持原样。",
+    "輸入女優名後按新增（或 Enter）": "输入女优名后按新增（或 Enter）",
+    "輸入標籤後按新增（或 Enter），可自創": "输入标签后按新增（或 Enter），可自创",
+    "（手動）": "（手动）",
+    "{name}（{n} 部）": "{name}（{n} 部）",
+    "資料夾新名稱": "资料夹新名称",
+    "刪除資料夾「{name}」？影片本身與站方收藏不受影響。": "删除资料夹「{name}」？影片本身与站方收藏不受影响。",
+    "站方限流": "站方限流",
+    "女優名稱都已解析，沒有需要修復的。{extra}": "女优名称都已解析，没有需要修复的。{extra}",
+    "（另有 {n} 筆舊資料沒有站方 ID，無法修復，需重抓該片標籤。）": "（另有 {n} 笔旧数据没有站方 ID，无法修复，需重抓该片标签。）",
+    "發現 {a} 位女優名稱未解析（被誤抓成「選片」等導覽文字），影響 {films} 部。\n修復只需抓這 {a} 個女優頁（約 {min} 分鐘），不用重抓影片。\n會先只抓 1 位給你驗證，正確才繼續；限流會立即停，已修好的保留。繼續？": "发现 {a} 位女优名称未解析（被误抓成「选片」等导览文字），影响 {films} 部。\n修复只需抓这 {a} 个女优页（约 {min} 分钟），不用重抓影片。\n会先只抓 1 位给你验证，正确才继续；限流会立即停，已修好的保留。继续？",
+    "站方限流中，已停止。等網站恢復正常瀏覽後再按修復續跑，已標記的保留。": "站方限流中，已停止。等网站恢复正常浏览后再按修复续跑，已标记的保留。",
+    "第 {n} 位女優頁不存在（404），已標記跳過，試下一位…": "第 {n} 位女优页不存在（404），已标记跳过，试下一位…",
+    "女優頁解析不到姓名，已停止、沒有繼續抓。請截圖下面這段給我（遮住不想露出的標題）：": "女优页解析不到姓名，已停止、没有继续抓。请截图下面这段给我（遮住不想露出的标题）：",
+    "完成。{dead}{fail}{remain}": "完成。{dead}{fail}{remain}",
+    "{n} 位女優頁站方已不存在（404），已標記不再重試，名稱維持未解析但不擋修復。": "{n} 位女优页站方已不存在（404），已标记不再重试，名称维持未解析但不挡修复。",
+    "另有 {n} 位抓取失敗，稍後再按修復重試。": "另有 {n} 位抓取失败，稍后再按修复重试。",
+    "尚有 {n} 位未解析。": "尚有 {n} 位未解析。",
+    "沒有其他未解析女優了。": "没有其他未解析女优了。",
+    "驗證第 1 位（收藏中 {count} 部）：解析出「{name}」（來源 {source}；你的收藏標題中有 {inTitles} 部含此名）。\n正確按「確定」繼續修復其餘 {rest} 位；不對按「取消」，我不會繼續抓。": "验证第 1 位（收藏中 {count} 部）：解析出「{name}」（来源 {source}；你的收藏标题中有 {inTitles} 部含此名）。\n正确按「确定」继续修复其余 {rest} 位；不对按「取消」，我不会继续抓。",
+    "你取消了驗證，未套用、未繼續抓。請截圖下面這段給我（遮住不想露出的標題）：": "你取消了验证，未套用、未继续抓。请截图下面这段给我（遮住不想露出的标题）：",
+    "ID {id}…（{count} 部）解析不到姓名，候選：{cands}": "ID {id}…（{count} 部）解析不到姓名，候选：{cands}",
+    "ID {id}…（{count} 部）抓取失敗：{reason}": "ID {id}…（{count} 部）抓取失败：{reason}",
+    "修復中：{a} / {b} 位（成功 {ok}、失敗 {fail}）…": "修复中：{a} / {b} 位（成功 {ok}、失败 {fail}）…",
+    "{head}本次修復 {a} / {b} 位女優，更新 {films} 部片的名稱{dead}{fail}{remain}{diag}": "{head}本次修复 {a} / {b} 位女优，更新 {films} 部片的名称{dead}{fail}{remain}{diag}",
+    "站方限流，已立即停止。等恢復後再按修復，只會續抓未修好的。": "站方限流，已立即停止。等恢复后再按修复，只会续抓未修好的。",
+    "已取消。": "已取消。",
+    "完成。": "完成。",
+    "；{n} 位女優頁不存在（404）已標記不再重試": "；{n} 位女优页不存在（404）已标记不再重试",
+    "；{n} 位解析不到姓名（維持未解析）": "；{n} 位解析不到姓名（维持未解析）",
+    "；尚有 {n} 位未解析。": "；尚有 {n} 位未解析。",
+    "；全部女優名稱已解析。": "；全部女优名称已解析。",
+    "失敗明細（可貼到 GitHub Issues）：": "失败明细（可贴到 GitHub Issues）：",
+    "收藏 {a} 部、女優ID {b} 個": "收藏 {a} 部、女优ID {b} 个",
+    "無女優資料影片：{a} 部；無有效女優名影片：{b} 部": "无女优数据影片：{a} 部；无有效女优名影片：{b} 部",
+    "未解析女優ID：{a} 個（影響 {films} 部）；女優頁已不存在：{dead} 個": "未解析女优ID：{a} 个（影响 {films} 部）；女优页已不存在：{dead} 个",
+    "同名多ID（可能是不同人同名、或同一人多頁）：{n} 組": "同名多ID（可能是不同人同名、或同一人多页）：{n} 组",
+    "  {name}：{ids} 個ID、{films} 部": "  {name}：{ids} 个ID、{films} 部",
+    "同ID多名（同一ID被解析成不同名字）：{n} 個": "同ID多名（同一ID被解析成不同名字）：{n} 个",
+    "  ID {id}…：{names}（{films} 部）": "  ID {id}…：{names}（{films} 部）",
+    "疑似截斷ID（舊版解析截斷 slug，可能合併不同人）：{n} 個": "疑似截断ID（旧版解析截断 slug，可能合并不同人）：{n} 个",
+    "  {id}：{films} 部，名稱 {names}": "  {id}：{films} 部，名称 {names}",
+    "未解析": "未解析",
+    "純英文短名（需確認是否完整姓名）：{names}": "纯英文短名（需确认是否完整姓名）：{names}",
+    "無": "无",
+    "手動歸類筆數：{a}；女優名快取與收藏不一致：{b} 個": "手动归类笔数：{a}；女优名快取与收藏不一致：{b} 个",
+    "將重抓 {n} 部影片頁，修正疑似截斷的女優ID與未解析女優（約 {min} 分鐘，單線限速、可取消，手動歸類保留）。繼續？": "将重抓 {n} 部影片页，修正疑似截断的女优ID与未解析女优（约 {min} 分钟，单线限速、可取消，手动归类保留）。继续？",
+    "重抓中：{a} / {b}（ID已修正 {fixed} 部、有女優名 {named} 部）…": "重抓中：{a} / {b}（ID已修正 {fixed} 部、有女优名 {named} 部）…",
+    "{head}重抓 {n} 部：女優ID已修正 {fixed} 部、有有效女優名 {named} 部、仍無 {still}{fail}。\n重抓後稽核：未解析ID {unresolved} 個、同名多ID {homonyms} 組、同ID多名 {multi} 個、疑似截斷ID {suspicious} 個。{next}": "{head}重抓 {n} 部：女优ID已修正 {fixed} 部、有有效女优名 {named} 部、仍无 {still}{fail}。\n重抓后稽核：未解析ID {unresolved} 个、同名多ID {homonyms} 组、同ID多名 {multi} 个、疑似截断ID {suspicious} 个。{next}",
+    "站方限流，已立即停止，已抓的保留。": "站方限流，已立即停止，已抓的保留。",
+    "，失敗 {n} 部": "，失败 {n} 部",
+    "再按「修復女優名」處理剩下的未解析ID；失敗明細會列出原因。": "再按「修复女优名」处理剩下的未解析ID；失败明细会列出原因。",
+    "重抓可疑影片（{n} 部）": "重抓可疑影片（{n} 部）",
+    "沒有未分類女優的影片，每部都有至少一位有效女優名。": "没有未分类女优的影片，每部都有至少一位有效女优名。",
+    "有 {n} 部影片沒有有效女優名，將逐部重抓這些影片頁（約 {min} 分鐘，單線限速、可取消）。繼續？": "有 {n} 部影片没有有效女优名，将逐部重抓这些影片页（约 {min} 分钟，单线限速、可取消）。继续？",
+    "仍抓不到的樣本結構：/models/ 連結共 {a} 條（h6 內 {b} 條、導覽區 {c} 條），h6 元素 {d} 個，本次解析女優 {e} 位。": "仍抓不到的样本结构：/models/ 连结共 {a} 条（h6 内 {b} 条、导览区 {c} 条），h6 元素 {d} 个，本次解析女优 {e} 位。",
+    "補抓中：{a} / {b}（找回女優名 {ok} 部、仍無 {none} 部）…": "补抓中：{a} / {b}（找回女优名 {ok} 部、仍无 {none} 部）…",
+    "{head}共 {n} 部：找回有效女優名 {ok} 部、仍無 {none} 部{dead}{fail}。{diag}{more}": "{head}共 {n} 部：找回有效女优名 {ok} 部、仍无 {none} 部{dead}{fail}。{diag}{more}",
+    "，頁面不存在 {n} 部已標記": "，页面不存在 {n} 部已标记",
+    "請把這段貼到 GitHub Issues，我照結構修解析。": "请把这段贴到 GitHub Issues，我照结构修解析。",
+    "另有 {n} 位女優名未解析，按「修復女優名」處理。": "另有 {n} 位女优名未解析，按「修复女优名」处理。",
+    "全部 {a} 部標籤都已抓過，其中 {b} 部有標籤。{more}": "全部 {a} 部标签都已抓过，其中 {b} 部有标签。{more}",
+    "另有 {n} 位女優名稱未解析，請按「修復女優名」按鈕（只抓女優頁）。": "另有 {n} 位女优名称未解析，请按「修复女优名」按钮（只抓女优页）。",
+    "女優名稱也都已解析。": "女优名称也都已解析。",
+    "將逐部抓取 {n} 部的女優與站方標籤（約 {min} 分鐘，可取消，已抓的會保留）。繼續？": "将逐部抓取 {n} 部的女优与站方标签（约 {min} 分钟，可取消，已抓的会保留）。继续？",
+    "抓取中：{a} / {b}（失敗 {fail} 部、頁面不存在 {dead} 部）…": "抓取中：{a} / {b}（失败 {fail} 部、页面不存在 {dead} 部）…",
+    "未知錯誤": "未知错误",
+    "抓取中：{a} / {b}（失敗 {fail} 部）…": "抓取中：{a} / {b}（失败 {fail} 部）…",
+    "{head}目前 {got} / {all} 部有資料，其中 {withTags} 部抓到標籤、{withActresses} 部抓到女優{dead}{fail}{more}。": "{head}目前 {got} / {all} 部有数据，其中 {withTags} 部抓到标签、{withActresses} 部抓到女优{dead}{fail}{more}。",
+    "站方限流（Error 1015），已立即停止。請等網站恢復正常瀏覽後再按補抓續跑，已抓資料保留。": "站方限流（Error 1015），已立即停止。请等网站恢复正常浏览后再按补抓续跑，已抓数据保留。",
+    "，{n} 部站方頁面不存在（404）已標記、不再重試": "，{n} 部站方页面不存在（404）已标记、不再重试",
+    "，本次失敗 {n} 部（{reasons}；下次補抓會重試）": "，本次失败 {n} 部（{reasons}；下次补抓会重试）",
+    "。另有 {n} 位女優名稱未解析，請按「修復女優名」按鈕只修女優頁，不用等標籤補抓完成、不用重抓影片。": "。另有 {n} 位女优名称未解析，请按「修复女优名」按钮只修女优页，不用等标签补抓完成、不用重抓影片。",
+    "樣本驗證（新解析 vs 舊存檔）：": "样本验证（新解析 vs 旧存档）：",
+    "站方限流，已停止驗證。": "站方限流，已停止验证。",
+    "第 {n} 部：新標籤 {tags} 個、女優 {actresses} 位（頁面直接給完整姓名 {named} 位，其餘補抓時解析）；舊存檔標籤 {oldTags} 個": "第 {n} 部：新标签 {tags} 个、女优 {actresses} 位（页面直接给完整姓名 {named} 位，其余补抓时解析）；旧存档标签 {oldTags} 个",
+    "第 {n} 部：抓取失敗 {reason}": "第 {n} 部：抓取失败 {reason}",
+    "判讀：新標籤每部約 5–25 個＝正確；若仍破百＝解析還沒修好，先別全量重抓，把這段貼到 GitHub Issues。": "判读：新标签每部约 5–25 个＝正确；若仍破百＝解析还没修好，先别全量重抓，把这段贴到 GitHub Issues。",
+    "匯入失敗：{reason}。未更動任何本機資料。": "导入失败：{reason}。未更动任何本机数据。",
+    "匯入完成：合併 {n} 筆喜愛等級（以番號 slug 對應），資料夾與女優／標籤一併合併。": "导入完成：合并 {n} 笔喜爱等级（以番号 slug 对应），资料夹与女优／标签一并合并。",
+    "已同步 {n} 部新收藏": "已同步 {n} 部新收藏",
+    "同步了 {n} 部新收藏": "同步了 {n} 部新收藏",
+    "同步失敗：{reason}": "同步失败：{reason}",
+    "本機 {local} 部，站方 {site} 部，本機多了 {diff} 部，可能是已取消收藏。\n要完整掃描比對、確認後移除嗎？": "本机 {local} 部，站方 {site} 部，本机多了 {diff} 部，可能是已取消收藏。\n要完整扫描比对、确认后移除吗？",
+    "沒有新收藏，已是最新": "没有新收藏，已是最新",
+    "已同步 {n} 部新收藏到本機清單": "已同步 {n} 部新收藏到本机清单",
+    "卡片{n} 解析結果：觀看={views} 愛心={hearts}": "卡片{n} 解析结果：观看={views} 爱心={hearts}",
+    "卡片{n} p 元素數={count}": "卡片{n} p 元素数={count}",
+    "  p{n} 子元素：[{kids}]": "  p{n} 子元素：[{kids}]",
+    "  卡片文字（遮罩）：{text}": "  卡片文字（遮罩）：{text}",
+    "（無法推導）": "（无法推导）",
+    "本頁卡片：{cards} 張，DOM 直接帶預覽網址：{withPreview} 張": "本页卡片：{cards} 张，DOM 直接带预览网址：{withPreview} 张",
+    "封面網址型態（遮罩）：{pattern}": "封面网址型态（遮罩）：{pattern}",
+    "（未抓到）": "（未抓到）",
+    "推導預覽型態（遮罩）：{pattern}": "推导预览型态（遮罩）：{pattern}",
+    "DOM 預覽候選型態：": "DOM 预览候选型态：",
+    "（無，預覽可能是 hover 時才由站方 JS 注入；先在原站卡片上停留滑鼠播一次預覽，再按本按鈕）": "（无，预览可能是 hover 时才由站方 JS 注入；先在原站卡片上停留滑鼠播一次预览，再按本按钮）",
+    "已快取預覽：{n} 部": "已快取预览：{n} 部",
+    "第一次確認：將清除本機資料（收藏快取 {items} 部、喜愛等級 {ratings} 筆、資料夾、女優/標籤資料、隨機佇列）。\nGM 儲存與 localStorage 副本都會清除，自動備份檔案連結一併移除。站方收藏不受影響；未匯出的喜愛等級與手動歸類將無法復原。": "第一次确认：将清除本机数据（收藏快取 {items} 部、喜爱等级 {ratings} 笔、资料夹、女优/标签数据、随机队列）。\nGM 储存与 localStorage 副本都会清除，自动备份档案连结一并移除。站方收藏不受影响；未导出的喜爱等级与手动归类将无法复原。",
+    "清除確認字": "清除",
+    "第二次確認：這是不可復原的操作。\n請輸入「{word}」後按確定，才會真的刪除。": "第二次确认：这是不可复原的操作。\n请输入「{word}」后按确定，才会真的删除。",
+    "localStorage 鏡像寫入失敗（可能配額不足），GM 儲存資料完整。請到工具→儲存診斷查看。": "localStorage 镜像写入失败（可能配额不足），GM 储存数据完整。请到工具→储存诊断查看。",
+    "GM 儲存寫入失敗，資料可能未存入。請先匯出 JSON 備份，再到工具→儲存診斷查看。": "GM 储存写入失败，数据可能未存入。请先导出 JSON 备份，再到工具→储存诊断查看。",
+    "GM 儲存鏡像寫入失敗，localStorage 資料仍完整。請到工具→儲存診斷查看。": "GM 储存镜像写入失败，localStorage 数据仍完整。请到工具→储存诊断查看。",
+    "一天後再提醒": "一天后再提醒",
+    "以 GM 為準重新同步鏡像": "以 GM 为准重新同步镜像",
+    "修復女優名稱": "修复女优名称",
+    "停用自動備份": "停用自动备份",
+    "偵測到儲存資料損壞，已用另一份副本修復。建議匯出 JSON 備份確認。": "侦测到储存数据损坏，已用另一份副本修复。建议导出 JSON 备份确认。",
+    "偵測到舊版錯誤計數（觀看數幾乎全小於 1,000），自動重新掃描修復中…": "侦测到旧版错误计数（观看数几乎全小于 1,000），自动重新扫描修复中…",
+    "儲存歸類": "储存归类",
+    "先抓 1 位驗證解析…": "先抓 1 位验证解析…",
+    "切換讀取到 GM（第二階段）": "切换读取到 GM（第二阶段）",
+    "刪除": "删除",
+    "加入資料夾": "加入资料夹",
+    "匯入失敗：檔案不是有效的 JSON 備份。": "导入失败：档案不是有效的 JSON 备份。",
+    "匯入失敗：檔案超過 20MB，不像本工具的備份檔。": "导入失败：档案超过 20MB，不像本工具的备份档。",
+    "匯出 Excel（含圖片）": "导出 Excel（含图片）",
+    "匯出圖片包": "导出图片包",
+    "取消": "取消",
+    "取消（不刪除任何資料）": "取消（不删除任何数据）",
+    "取消（保留已修復）": "取消（保留已修复）",
+    "取消（保留已抓）": "取消（保留已抓）",
+    "同步收藏中…": "同步收藏中…",
+    "女優": "女优",
+    "女優名稽核": "女优名稽核",
+    "完成": "完成",
+    "尚無上一部紀錄。": "尚无上一部纪录。",
+    "尚無女優資料": "尚无女优数据",
+    "尚無本機收藏資料，請先「掃描全部收藏並匯出」。": "尚无本机收藏数据，请先「扫描全部收藏并导出」。",
+    "尚無本機清單。": "尚无本机清单。",
+    "尚無標籤": "尚无标签",
+    "尚無縮圖資料，請先用 1.4.0 重新掃描（會抓縮圖網址）。": "尚无缩图数据，请先用 1.4.0 重新扫描（会抓缩图网址）。",
+    "尚無縮圖資料，請先重新掃描。": "尚无缩图数据，请先重新扫描。",
+    "尚無資料夾。": "尚无资料夹。",
+    "尚無資料夾，先在下方建立。": "尚无资料夹，先在下方建立。",
+    "已切換讀取到 GM": "已切换读取到 GM",
+    "已取消清除，本機資料未更動。": "已取消清除，本机数据未更动。",
+    "已延後儲存遷移，可隨時從工具→儲存診斷開始": "已延后储存迁移，可随时从工具→储存诊断开始",
+    "已延後切換，可隨時從工具→儲存診斷開始": "已延后切换，可随时从工具→储存诊断开始",
+    "已延後清除，可隨時從工具→儲存診斷開始": "已延后清除，可随时从工具→储存诊断开始",
+    "建立": "建立",
+    "建立並加入": "建立并加入",
+    "恢復 localStorage 鏡像": "恢复 localStorage 镜像",
+    "手動歸類": "手动归类",
+    "掃描全部收藏": "扫描全部收藏",
+    "改名": "改名",
+    "新增女優": "新增女优",
+    "新增標籤": "新增标签",
+    "新資料夾名稱": "新资料夹名称",
+    "本機儲存空間不足，資料可能未存入。請先匯出 JSON 備份，再清除瀏覽器網站資料後匯入。": "本机储存空间不足，数据可能未存入。请先导出 JSON 备份，再清除浏览器网站数据后导入。",
+    "本機資料已清除。": "本机数据已清除。",
+    "標籤": "标签",
+    "此瀏覽器不支援指定備份檔案，自動備份會改為下載 JSON 到下載資料夾。": "此浏览器不支援指定备份档案，自动备份会改为下载 JSON 到下载资料夹。",
+    "此瀏覽器不支援選資料夾，請改用選檔案或自動下載模式。": "此浏览器不支援选资料夹，请改用选档案或自动下载模式。",
+    "沒有可疑或未解析女優的影片需要重抓。": "没有可疑或未解析女优的影片需要重抓。",
+    "沒有可隨機播放的收藏。請先掃描全部收藏，或放寬目前篩選範圍。": "没有可随机播放的收藏。请先扫描全部收藏，或放宽目前筛选范围。",
+    "注意：喜愛等級只存在這台瀏覽器的本機儲存，清除瀏覽器資料會遺失；JSON 匯出檔就是你的備份，請定期匯出保存。": "注意：喜爱等级只存在这台浏览器的本机储存，清除浏览器数据会遗失；JSON 导出档就是你的备份，请定期导出保存。",
+    "洗牌佇列已重置，下次隨機播放會重新洗牌。": "洗牌队列已重置，下次随机播放会重新洗牌。",
+    "清除 localStorage 舊副本（第三階段）": "清除 localStorage 旧副本（第三阶段）",
+    "準備下載縮圖…": "准备下载缩图…",
+    "準備中…": "准备中…",
+    "準備掃描…": "准备扫描…",
+    "直抓模式第一頁失敗，改用點頁碼模式續跑…": "直抓模式第一页失败，改用点页码模式续跑…",
+    "立即匯出 JSON": "立即导出 JSON",
+    "立即匯出 JSON 備份": "立即导出 JSON 备份",
+    "站方限流中，同步已停止，等恢復後再試": "站方限流中，同步已停止，等恢复后再试",
+    "第二次確認：這是不可復原的操作。\\n請輸入「清除」兩個字後按確定，才會真的刪除。": "第二次确认：这是不可复原的操作。\\n请输入「清除」两个字后按确定，才会真的删除。",
+    "管理資料夾": "管理资料夹",
+    "自動備份寫入失敗，請到工具→備份設定重新授權或切換路徑": "自动备份写入失败，请到工具→备份设定重新授权或切换路径",
+    "自動備份已停用": "自动备份已停用",
+    "自動備份已啟用": "自动备份已启用",
+    "自動備份已啟用，之後有新收藏會自動寫入備份檔": "自动备份已启用，之后有新收藏会自动写入备份档",
+    "舊副本已清除": "旧副本已清除",
+    "補抓女優／標籤": "补抓女优／标签",
+    "補抓未分類女優": "补抓未分类女优",
+    "複製並驗證中…": "复制并验证中…",
+    "複製報告": "复制报告",
+    "計數解析診斷": "计数解析诊断",
+    "記得備份收藏資料": "记得备份收藏数据",
+    "設定自動備份": "设定自动备份",
+    "資料夾版本備份已啟用，保留最近 7 份": "资料夹版本备份已启用，保留最近 7 份",
+    "逐頁讀取收藏清單（番號、標題、連結、片長等），每頁自動存 checkpoint 到本機，中斷可續跑。掃描不會新增、刪除或移動你的站方收藏，也不會把資料送出瀏覽器。": "逐页读取收藏清单（番号、标题、连结、片长等），每页自动存 checkpoint 到本机，中断可续跑。扫描不会新增、删除或移动你的站方收藏，也不会把数据送出浏览器。",
+    "選資料夾（保留 7 份版本）": "选资料夹（保留 7 份版本）",
+    "重抓可疑女優影片": "重抓可疑女优影片",
+    "重新複製並驗證": "重新复制并验证",
+    "開始雙寫遷移": "开始双写迁移",
+    "雙寫已啟用": "双写已启用",
+    "預覽格式偵測": "预览格式侦测",
+    "預覽網址推導連續失敗，已停用。請回收藏頁按工具列「偵測預覽格式」，把結果貼到 GitHub Issues，我照真實結構修。": "预览网址推导连续失败，已停用。请回收藏页按工具列「侦测预览格式」，把结果贴到 GitHub Issues，我照真实结构修。",
+    "驗證並切換中…": "验证并切换中…",
+    "驗證並清除中…": "验证并清除中…",
+    "點名稱旁的 × 可移除。手動補的女優與標籤，之後補抓/修復不會覆蓋或加回已移除的。": "点名称旁的 × 可移除。手动补的女优与标签，之后补抓/修复不会覆盖或加回已移除的。",
+    "隨機抽一部": "随机抽一部",
+    "換一批": "换一批",
+    "切換備份路徑": "切换备份路径",
+    "取消掃描（保留 checkpoint）": "取消扫描（保留 checkpoint）",
+    "繼續掃描（補完清單）": "继续扫描（补完清单）",
+    "重新掃描": "重新扫描",
+    "重新掃描全部": "重新扫描全部",
+    "依目前篩選範圍與隨機模式抽一部": "依目前筛选范围与随机模式抽一部",
+    "重新洗牌隨機佇列": "重新洗牌随机队列",
+    "下載完整 JSON 備份（評級、資料夾、分類）": "下载完整 JSON 备份（评级、资料夹、分类）",
+    "改選自動備份要寫入的檔案位置": "改选自动备份要写入的档案位置",
+    "停止自動寫入備份檔，提醒仍可保留": "停止自动写入备份档，提醒仍可保留",
+    "停止掃描，已抓進度保留可續跑": "停止扫描，已抓进度保留可续跑",
+    "從上次進度繼續掃描收藏": "从上次进度继续扫描收藏",
+    "從第一頁重新掃描全部收藏": "从第一页重新扫描全部收藏",
+    "關閉視窗，不更動資料": "关闭视窗，不更动数据",
+    "選一個檔案，之後有新收藏自動寫入 JSON 備份": "选一个档案，之后有新收藏自动写入 JSON 备份",
+    "啟用自動備份": "启用自动备份"
+  });
   var currentLang = null;
   function getLang() {
     if (currentLang) return currentLang;
@@ -2905,7 +3662,7 @@
     if (saved === 'zh-TW' || saved === 'zh-CN' || saved === 'en') {
       currentLang = saved;
     } else {
-      var nav = (navigator.language || '').toLowerCase();
+      var nav = (typeof navigator !== 'undefined' && navigator.language || '').toLowerCase();
       currentLang = nav.indexOf('zh-cn') === 0 || nav.indexOf('zh-sg') === 0
         ? 'zh-CN'
         : nav.indexOf('zh') === 0 ? 'zh-TW' : 'en';
@@ -2917,6 +3674,7 @@
     try { setRaw('jfp_lang', lang); } catch (e) {}
   }
   function t(zh) {
+    if (typeof I18N === 'undefined') return zh; // Node 測試環境字典尚未建立
     var lang = getLang();
     if (lang === 'zh-TW') return zh;
     var dict = I18N[lang] || {};
@@ -2956,8 +3714,8 @@
     '重新掃描全部': '從第一頁重新掃描全部收藏',
     '取消': '關閉視窗，不更動資料'
   };
-  function applyButtonTip(btn) {
-    var label = (btn.textContent || '').replace(/\s*▾\s*$/, '').trim();
+  function applyButtonTip(btn, zhLabel) {
+    var label = (zhLabel || btn.textContent || '').replace(/\s*▾\s*$/, '').trim();
     var tip = BUTTON_TIPS[label] ||
       (label.indexOf('啟用自動備份') === 0
         ? '選一個檔案，之後有新收藏自動寫入 JSON 備份' : null);
@@ -2966,7 +3724,7 @@
   }
   function scanButton(label, cls, onClick) {
     var b = el('button', 'jfp-btn' + (cls ? ' ' + cls : ''), t(label));
-    applyButtonTip(b);
+    applyButtonTip(b, label);
     b.addEventListener('click', onClick);
     return b;
   }
@@ -2976,12 +3734,12 @@
     if (diagnostic) { ui.diag.style.display = 'block'; ui.diag.textContent = diagnostic; }
     ui.actions.innerHTML = '';
     var ioMenu = el('select', 'jfp-io-menu');
-    ioMenu.innerHTML = '<option value="">匯出 ▾</option>' +
-      '<option value="xlsx-img" title="每部嵌封面縮圖的 Excel，檔案較大">Excel（含圖片）</option>' +
-      '<option value="xlsx" title="純資料 Excel，不含圖片">Excel（XLSX）</option>' +
-      '<option value="json" title="完整備份：收藏、評級、資料夾與分類，可匯入還原">JSON（完整備份）</option>' +
-      '<option value="csv" title="表格格式，適合自己再加工分析">CSV</option><option value="txt" title="番號與標題的純文字清單">TXT</option>' +
-      '<option value="zip" title="把全部封面縮圖打包下載">圖片包 ZIP</option>';
+    ioMenu.innerHTML = '<option value="">' + t('匯出 ▾') + '</option>' +
+      '<option value="xlsx-img" title="' + t('每部嵌封面縮圖的 Excel，檔案較大') + '">' + t('Excel（含圖片）') + '</option>' +
+      '<option value="xlsx" title="' + t('純資料 Excel，不含圖片') + '">' + t('Excel（XLSX）') + '</option>' +
+      '<option value="json" title="' + t('完整備份：收藏、評級、資料夾與分類，可匯入還原') + '">' + t('JSON（完整備份）') + '</option>' +
+      '<option value="csv" title="' + t('表格格式，適合自己再加工分析') + '">CSV</option><option value="txt" title="' + t('番號與標題的純文字清單') + '">TXT</option>' +
+      '<option value="zip" title="' + t('把全部封面縮圖打包下載') + '">' + t('圖片包 ZIP') + '</option>';
     ioMenu.addEventListener('change', function () {
       var v = ioMenu.value;
       ioMenu.value = '';
@@ -3010,13 +3768,14 @@
       .filter(function (v) { return v !== null && v !== undefined; });
     var hs = items.map(function (it) { return it.hearts; })
       .filter(function (v) { return v !== null && v !== undefined; });
-    if (!vs.length) return '觀看/愛心數未抓到。';
-    var text = '觀看數範圍 ' + Math.min.apply(null, vs).toLocaleString() + '–' +
-      Math.max.apply(null, vs).toLocaleString() + '，愛心數範圍 ' +
-      (hs.length ? Math.min.apply(null, hs).toLocaleString() + '–' +
-        Math.max.apply(null, hs).toLocaleString() : '未抓到') + '。';
+    if (!vs.length) return t('觀看/愛心數未抓到。');
+    var text = tf('觀看數範圍 {a}–{b}，愛心數範圍 {c}。',
+      { a: Math.min.apply(null, vs).toLocaleString(),
+        b: Math.max.apply(null, vs).toLocaleString(),
+        c: hs.length ? Math.min.apply(null, hs).toLocaleString() + '–' +
+          Math.max.apply(null, hs).toLocaleString() : t('未抓到') });
     if (countsStale(items)) {
-      text += '警告：觀看數仍幾乎全小於 1,000，解析未生效，請截圖此訊息回報。';
+      text += t('警告：觀看數仍幾乎全小於 1,000，解析未生效，請截圖此訊息回報。');
     }
     return text;
   }
@@ -3057,20 +3816,20 @@
         });
         if (resp.status === 429 || resp.status === 403) {
           throw { fatal: true, rateLimited: true,
-            message: 'HTTP ' + resp.status + '（站方限流，已停止抓取，請等恢復後再試）' };
+            message: tf('HTTP {status}（站方限流，已停止抓取，請等恢復後再試）', { status: resp.status }) };
         }
         if (resp.status === 401) {
-          throw { fatal: true, message: 'HTTP 401（可能登入逾時，請重新整理確認仍登入）' };
+          throw { fatal: true, message: t('HTTP 401（可能登入逾時，請重新整理確認仍登入）') };
         }
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         var text = await resp.text();
         if (/Error 1015|rate limited|banned you temporarily/i.test(text)) {
           throw { fatal: true, rateLimited: true,
-            message: '站方限流（Error 1015），已停止抓取，請等恢復後再試' };
+            message: t('站方限流（Error 1015），已停止抓取，請等恢復後再試') };
         }
         var doc = new DOMParser().parseFromString(text, 'text/html');
         var items = collectCurrentPage(doc);
-        if (!items.length) throw new Error('回應中解析不到收藏卡片');
+        if (!items.length) throw new Error(t('回應中解析不到收藏卡片'));
         return items;
       } catch (err) {
         if (err && err.fatal) throw err;
@@ -3078,7 +3837,7 @@
         if (attempt < 3) await sleep(1200 * attempt);
       }
     }
-    throw lastErr || new Error('抓取失敗');
+    throw lastErr || new Error(t('抓取失敗'));
   }
 
   // 回傳 true 表示已處理完（完成／取消／中途失敗並顯示診斷）；
@@ -3133,8 +3892,7 @@
       }
       if (!ok) {
         ui.diag.style.display = 'block';
-        ui.diag.textContent = '警告：本機儲存寫入失敗（可能是 localStorage 配額不足）。已收集 ' +
-          items.length + ' 筆仍在記憶體中，請先匯出 JSON 保存。';
+        ui.diag.textContent = tf('警告：本機儲存寫入失敗（可能是 localStorage 配額不足）。已收集 {n} 筆仍在記憶體中，請先匯出 JSON 保存。', { n: items.length });
       }
       return ok;
     }
@@ -3142,8 +3900,8 @@
     function progress(page) {
       var totalPages = total ? Math.ceil(total / 24) : null;
       ui.status.textContent = totalPages
-        ? '直抓掃描中：第 ' + page + ' / ' + totalPages + ' 頁，已收集 ' + items.length + ' / ' + total + ' 部…'
-        : '直抓掃描中：第 ' + page + ' 頁，已收集 ' + items.length + ' 部（頁面未顯示總數）…';
+        ? tf('直抓掃描中：第 {page} / {pages} 頁，已收集 {a} / {b} 部…', { page: page, pages: totalPages, a: items.length, b: total })
+        : tf('直抓掃描中：第 {page} 頁，已收集 {a} 部（頁面未顯示總數）…', { page: page, a: items.length });
       ui.bar.style.width = total ? Math.min(100, items.length / total * 100) + '%' : '12%';
     }
 
@@ -3160,7 +3918,7 @@
         var pageItems = await fetchFavouritesPage(page);
         var first = pageItems[0].slug;
         if (first === prevFirst) {
-          throw { stalled: true, page: page, message: '第 ' + page + ' 頁回應與上一頁相同，站方可能忽略頁碼參數或節流中' };
+          throw { stalled: true, page: page, message: tf('第 {page} 頁回應與上一頁相同，站方可能忽略頁碼參數或節流中', { page: page }) };
         }
         prevFirst = first;
         var added = 0;
@@ -3183,27 +3941,27 @@
       var verdict;
       if (total) {
         verdict = items.length === total
-          ? '掃描完成：收集 ' + items.length + ' 部，與頁面顯示總數 ' + total + ' 相符。'
-          : '掃描完成但筆數不一致：收集 ' + items.length + ' 部，頁面顯示總數 ' + total +
-            '（差 ' + Math.abs(total - items.length) + ' 部）。可能原因：掃描期間收藏有增減、重複 slug 去重。建議先匯出 JSON，再重新掃描一次對照。';
+          ? tf('掃描完成：收集 {a} 部，與頁面顯示總數 {b} 相符。', { a: items.length, b: total })
+          : tf('掃描完成但筆數不一致：收集 {a} 部，頁面顯示總數 {b}（差 {diff} 部）。可能原因：掃描期間收藏有增減、重複 slug 去重。建議先匯出 JSON，再重新掃描一次對照。',
+              { a: items.length, b: total, diff: Math.abs(total - items.length) });
       } else {
-        verdict = '掃描完成：收集 ' + items.length + ' 部（頁面未偵測到總數，無法核對完整性）。';
+        verdict = tf('掃描完成：收集 {a} 部（頁面未偵測到總數，無法核對完整性）。', { a: items.length });
       }
-      verdict += '封面已抓到 ' + items.filter(function (it) { return it.thumb; }).length +
-        ' / ' + items.length + ' 張。';
+      verdict += tf('封面已抓到 {a} / {b} 張。',
+        { a: items.filter(function (it) { return it.thumb; }).length, b: items.length });
       verdict += countStatText(items);
       finishScanUI(ui, verdict, null);
       return true;
     } catch (err) {
       if (err && err.cancelled) {
         checkpoint(err.page || page, false);
-        finishScanUI(ui, '已取消掃描，checkpoint 保留 ' + items.length + ' 部（下次可從第 ' + (err.page || page) + ' 頁續跑）。', null);
+        finishScanUI(ui, tf('已取消掃描，checkpoint 保留 {a} 部（下次可從第 {page} 頁續跑）。', { a: items.length, page: err.page || page }), null);
         return true;
       }
       if (fetched === 0 && err && err.fatal) {
         // 限流/登入問題：全停，不退回點頁碼模式繼續打站方
-        finishScanUI(ui, '掃描已停止：' + (err.message || '站方拒絕請求'),
-          '請等站方恢復或重新整理確認登入後再掃描。既有清單未更動。');
+        finishScanUI(ui, tf('掃描已停止：{reason}', { reason: err.message || t('站方拒絕請求') }),
+          t('請等站方恢復或重新整理確認登入後再掃描。既有清單未更動。'));
         return true;
       }
       if (fetched === 0 && !(err && err.stalled)) {
@@ -3211,10 +3969,10 @@
         return false;
       }
       checkpoint(page, false);
-      finishScanUI(ui, '直抓掃描停在第 ' + page + ' 頁，checkpoint 已保留 ' + items.length + ' 部。',
+      finishScanUI(ui, tf('直抓掃描停在第 {page} 頁，checkpoint 已保留 {a} 部。', { page: page, a: items.length }),
         diagnosticText(page, pageNumberElements(),
-          '錯誤：' + (err && err.message ? err.message : String(err)) +
-          '。重新整理收藏頁確認仍登入後，可按「繼續掃描」從 checkpoint 續跑。'));
+          tf('錯誤：{reason}。重新整理收藏頁確認仍登入後，可按「繼續掃描」從 checkpoint 續跑。',
+            { reason: err && err.message ? err.message : String(err) })));
       return true;
     } finally {
       scanState.running = false;
@@ -3230,7 +3988,7 @@
       handled = false;
     }
     if (!handled) {
-      ui.status.textContent = '直抓模式第一頁失敗，改用點頁碼模式續跑…';
+      ui.status.textContent = t('直抓模式第一頁失敗，改用點頁碼模式續跑…');
       await runScanByClicking(ui, resume);
     }
   }
@@ -3274,8 +4032,7 @@
       }
       if (!ok) {
         ui.diag.style.display = 'block';
-        ui.diag.textContent = '警告：本機儲存寫入失敗（可能是 localStorage 配額不足）。已收集 ' +
-          items.length + ' 筆仍在記憶體中，請先匯出 JSON 保存，再考慮清除其他站台資料。';
+        ui.diag.textContent = tf('警告：本機儲存寫入失敗（可能是 localStorage 配額不足）。已收集 {n} 筆仍在記憶體中，請先匯出 JSON 保存，再考慮清除其他站台資料。', { n: items.length });
       }
       return ok;
     }
@@ -3283,8 +4040,8 @@
     function progress(page) {
       var totalPages = total ? Math.ceil(total / 24) : null;
       ui.status.textContent = totalPages
-        ? '掃描中：第 ' + page + ' / ' + totalPages + ' 頁，已收集 ' + items.length + ' / ' + total + ' 部…'
-        : '掃描中：第 ' + page + ' 頁，已收集 ' + items.length + ' 部（頁面未顯示總數）…';
+        ? tf('掃描中：第 {page} / {pages} 頁，已收集 {a} / {b} 部…', { page: page, pages: totalPages, a: items.length, b: total })
+        : tf('掃描中：第 {page} 頁，已收集 {a} 部（頁面未顯示總數）…', { page: page, a: items.length });
       ui.bar.style.width = total ? Math.min(100, items.length / total * 100) + '%' : '12%';
     }
 
@@ -3321,9 +4078,10 @@
         var hopResult = await gotoPageNumber(page + 1);
         if (!hopResult.ok) {
           checkpoint(startPage, false);
-          finishScanUI(ui, '續跑停在前往第 ' + startPage + ' 頁途中（目前第 ' + page + ' 頁），checkpoint 已保留 ' + items.length + ' 部。',
+          finishScanUI(ui, tf('續跑停在前往第 {target} 頁途中（目前第 {page} 頁），checkpoint 已保留 {a} 部。', { target: startPage, page: page, a: items.length }),
             diagnosticText(page, hopResult.map || pageNumberElements(),
-              '前往第 ' + (page + 1) + ' 頁失敗（原因：' + hopResult.reason + '，嘗試 ' + hopResult.attempts + ' 次）。重新整理收藏頁確認仍登入後，可再按「繼續掃描」。'));
+              tf('前往第 {page} 頁失敗（原因：{reason}，嘗試 {n} 次）。重新整理收藏頁確認仍登入後，可再按「繼續掃描」。',
+                { page: page + 1, reason: hopResult.reason, n: hopResult.attempts })));
           return;
         }
         page++;
@@ -3337,9 +4095,9 @@
         var pageItems = collectCurrentPage();
         if (!pageItems.length) {
           checkpoint(page, false);
-          finishScanUI(ui, '第 ' + page + ' 頁未解析到任何收藏卡片，已停止並保留 checkpoint。',
+          finishScanUI(ui, tf('第 {page} 頁未解析到任何收藏卡片，已停止並保留 checkpoint。', { page: page }),
             diagnosticText(page, pageNumberElements(),
-              '頁面中找不到 href 符合 /videos/{slug}/ 的連結。可能是尚未登入、版面改版，或卡片連結型態改變。'));
+              t('頁面中找不到 href 符合 /videos/{slug}/ 的連結。可能是尚未登入、版面改版，或卡片連結型態改變。')));
           return;
         }
         var added = 0;
@@ -3356,16 +4114,17 @@
           // 找不到下一頁：可能是最後一頁（無總數可對照時），或分頁結構不同
           if (!total) break; // 無總數且無下一頁，視為掃完，於完成訊息誠實說明
           checkpoint(page + 1, false);
-          finishScanUI(ui, '掃描停在第 ' + page + ' 頁：找不到第 ' + (page + 1) + ' 頁的頁碼元素，checkpoint 已保留，可稍後續跑。',
-            diagnosticText(page, map, '預期總頁數 ' + totalPages2 + '，但頁面上找不到下一頁頁碼。'));
+          finishScanUI(ui, tf('掃描停在第 {page} 頁：找不到第 {next} 頁的頁碼元素，checkpoint 已保留，可稍後續跑。', { page: page, next: page + 1 }),
+            diagnosticText(page, map, tf('預期總頁數 {pages}，但頁面上找不到下一頁頁碼。', { pages: totalPages2 })));
           return;
         }
         var gotoResult = await gotoPageNumber(page + 1);
         if (!gotoResult.ok) {
           checkpoint(page + 1, false);
-          finishScanUI(ui, '掃描停在第 ' + page + ' → ' + (page + 1) + ' 頁：點擊頁碼後逾時未偵測到清單更換，checkpoint 已保留 ' + items.length + ' 部。',
+          finishScanUI(ui, tf('掃描停在第 {page} → {next} 頁：點擊頁碼後逾時未偵測到清單更換，checkpoint 已保留 {a} 部。', { page: page, next: page + 1, a: items.length }),
             diagnosticText(page, gotoResult.map || pageNumberElements(),
-              '已嘗試 ' + gotoResult.attempts + ' 次（原因：' + gotoResult.reason + '）。可能原因：站方 AJAX 載入較慢或節流、登入逾時。重新整理收藏頁確認仍登入後，可按「繼續掃描」從 checkpoint 續跑，不會重抓已收集的頁。'));
+              tf('已嘗試 {n} 次（原因：{reason}）。可能原因：站方 AJAX 載入較慢或節流、登入逾時。重新整理收藏頁確認仍登入後，可按「繼續掃描」從 checkpoint 續跑，不會重抓已收集的頁。',
+                { n: gotoResult.attempts, reason: gotoResult.reason })));
           return;
         }
         page++;
@@ -3377,24 +4136,24 @@
       var verdict;
       if (total) {
         verdict = items.length === total
-          ? '掃描完成：收集 ' + items.length + ' 部，與頁面顯示總數 ' + total + ' 相符。'
-          : '掃描完成但筆數不一致：收集 ' + items.length + ' 部，頁面顯示總數 ' + total +
-            '（差 ' + Math.abs(total - items.length) + ' 部）。可能原因：掃描期間收藏有增減、重複 slug 去重、或個別卡片連結型態不同。建議先匯出 JSON，再重新掃描一次對照。';
+          ? tf('掃描完成：收集 {a} 部，與頁面顯示總數 {b} 相符。', { a: items.length, b: total })
+          : tf('掃描完成但筆數不一致：收集 {a} 部，頁面顯示總數 {b}（差 {diff} 部）。可能原因：掃描期間收藏有增減、重複 slug 去重、或個別卡片連結型態不同。建議先匯出 JSON，再重新掃描一次對照。',
+              { a: items.length, b: total, diff: Math.abs(total - items.length) });
       } else {
-        verdict = '掃描完成：收集 ' + items.length + ' 部（頁面未偵測到總數，無法核對完整性；以「無下一頁」作為結束依據）。';
+        verdict = tf('掃描完成：收集 {a} 部（頁面未偵測到總數，無法核對完整性；以「無下一頁」作為結束依據）。', { a: items.length });
       }
-      verdict += '封面已抓到 ' + items.filter(function (it) { return it.thumb; }).length +
-        ' / ' + items.length + ' 張。';
+      verdict += tf('封面已抓到 {a} / {b} 張。',
+        { a: items.filter(function (it) { return it.thumb; }).length, b: items.length });
       verdict += countStatText(items);
       finishScanUI(ui, verdict, null);
     } catch (err) {
       if (err && err.cancelled) {
         checkpoint(err.page, false);
-        finishScanUI(ui, '已取消掃描，checkpoint 保留 ' + items.length + ' 部（下次可從第 ' + err.page + ' 頁續跑）。', null);
+        finishScanUI(ui, tf('已取消掃描，checkpoint 保留 {a} 部（下次可從第 {page} 頁續跑）。', { a: items.length, page: err.page }), null);
       } else {
         checkpoint(startPage, false);
-        finishScanUI(ui, '掃描發生未預期錯誤，已保留 checkpoint。',
-          '錯誤訊息：' + (err && err.message ? err.message : String(err)));
+        finishScanUI(ui, t('掃描發生未預期錯誤，已保留 checkpoint。'),
+          tf('錯誤訊息：{reason}', { reason: err && err.message ? err.message : String(err) }));
       }
     } finally {
       scanState.running = false;
@@ -3404,12 +4163,10 @@
 
   function diagnosticText(page, map, note) {
     var found = Object.keys(map).map(function (n) {
-      return map[n].text + (map[n].clickable ? '' : '(不可點擊?)');
+      return map[n].text + (map[n].clickable ? '' : t('(不可點擊?)'));
     }).join('、');
-    return '診斷資訊（回報問題時請截圖這一段）\n' +
-      '停留頁碼：第 ' + page + ' 頁\n' +
-      '頁面上找到的頁碼元素：' + (found || '（無）') + '\n' +
-      '說明：' + note;
+    return tf('診斷資訊（回報問題時請截圖這一段）\n停留頁碼：第 {page} 頁\n頁面上找到的頁碼元素：{found}\n說明：{note}',
+      { page: page, found: found || t('（無）'), note: note });
   }
 
   var syncRunning = false;
@@ -3418,7 +4175,7 @@
     var lastSyncAt = parseInt(getRaw('jfp_sync_last_at') || '0', 10) || 0;
     if (!ds || !Array.isArray(ds.items) || !ds.items.length) {
       if (onDone) {
-        onDone(0, force ? { message: '尚無本機清單，請先「掃描全部收藏並匯出」' } : null);
+        onDone(0, force ? { message: t('尚無本機清單，請先「掃描全部收藏並匯出」') } : null);
       }
       return;
     }
@@ -3442,7 +4199,7 @@
         });
         if (overlap || pageItems.length < 24) break;
         if (page === 500) {
-          error = { message: '新收藏超過同步上限（500 頁），請改用重新掃描全部' };
+          error = { message: t('新收藏超過同步上限（500 頁），請改用重新掃描全部') };
           break;
         }
         await sleep(900 + Math.random() * 400);
@@ -3469,53 +4226,50 @@
 
   async function checkUnfavourited(onDone) {
     var items = getItems();
-    if (!items.length) { alert('尚無本機清單。'); return; }
+    if (!items.length) { alert(t('尚無本機清單。')); return; }
     var pages = Math.ceil(items.length / 24);
-    if (!confirm('將完整掃描站方收藏（約 ' + pages + ' 頁、單線保守抓取約 ' +
-        Math.ceil(pages * 1.1 / 60) + ' 分鐘），比對出已取消收藏但本機還留著的影片。\n' +
-        '掃描完成後會先列清單讓你確認，不會自動刪除。開始？')) return;
+    if (!confirm(tf('將完整掃描站方收藏（約 {pages} 頁、單線保守抓取約 {min} 分鐘），比對出已取消收藏但本機還留著的影片。\n掃描完成後會先列清單讓你確認，不會自動刪除。開始？',
+      { pages: pages, min: Math.ceil(pages * 1.1 / 60) }))) return;
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>檢查取消收藏</h2>' +
-      '<p class="jfp-unfav-status">準備掃描…</p>' +
+    modal.innerHTML = '<h2>' + t('檢查取消收藏') + '</h2>' +
+      '<p class="jfp-unfav-status">' + t('準備掃描…') + '</p>' +
       '<div class="jfp-row"></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
     var ui = { back: back, status: modal.querySelector('.jfp-unfav-status') };
     var cancelled = false;
-    var cancelBtn = el('button', 'jfp-btn danger', '取消（不刪除任何資料）');
+    var cancelBtn = el('button', 'jfp-btn danger', t('取消（不刪除任何資料）'));
     cancelBtn.addEventListener('click', function () { cancelled = true; });
     modal.querySelector('.jfp-row').appendChild(cancelBtn);
     var onSite = {};
     var scanned = 0;
     try {
       for (var page = 1; page <= 500; page++) {
-        if (cancelled) throw { message: '已取消，未做任何刪除。' };
+        if (cancelled) throw { message: t('已取消，未做任何刪除。') };
         var pageItems = await fetchFavouritesPage(page);
         pageItems.forEach(function (it) { onSite[it.slug] = true; });
         scanned += pageItems.length;
-        ui.status.textContent = '掃描中：第 ' + page + ' 頁，已確認站方 ' + scanned + ' 部…';
+        ui.status.textContent = tf('掃描中：第 {page} 頁，已確認站方 {n} 部…', { page: page, n: scanned });
         if (pageItems.length < 24) break;
         await sleep(900 + Math.random() * 400);
       }
     } catch (err) {
       ui.back.remove();
-      alert('檢查未完成：' + ((err && err.message) || err));
+      alert(tf('檢查未完成：{reason}', { reason: (err && err.message) || err }));
       return;
     }
     ui.back.remove();
     var missing = items.filter(function (it) { return !onSite[it.slug]; });
     if (!missing.length) {
-      alert('檢查完成：站方 ' + scanned + ' 部，本機 ' + items.length +
-        ' 部，沒有已取消收藏的殘留。');
+      alert(tf('檢查完成：站方 {a} 部，本機 {b} 部，沒有已取消收藏的殘留。', { a: scanned, b: items.length }));
       return;
     }
     var list = missing.slice(0, 30).map(function (it) { return it.code; }).join('、');
-    if (!confirm('站方 ' + scanned + ' 部，本機 ' + items.length + ' 部。\n' +
-        '以下 ' + missing.length + ' 部已不在站方收藏中：\n' + list +
-        (missing.length > 30 ? '…等共 ' + missing.length + ' 部' : '') +
-        '\n\n從本機清單移除這 ' + missing.length + ' 部？（評級與女優/標籤資料保留，之後重新收藏會自動接回）')) {
+    if (!confirm(tf('站方 {a} 部，本機 {b} 部。\n以下 {n} 部已不在站方收藏中：\n{list}{more}\n\n從本機清單移除這 {n} 部？（評級與女優/標籤資料保留，之後重新收藏會自動接回）',
+      { a: scanned, b: items.length, n: missing.length, list: list,
+        more: missing.length > 30 ? tf('…等共 {n} 部', { n: missing.length }) : '' }))) {
       return;
     }
     var missingSet = {};
@@ -3528,9 +4282,9 @@
     });
     refreshToolbar();
     if (typeof scheduleBackupCheck === 'function') {
-      scheduleBackupCheck('已移除取消收藏，資料有變更尚未備份');
+      scheduleBackupCheck(t('已移除取消收藏，資料有變更尚未備份'));
     }
-    alert('已移除 ' + missing.length + ' 部，本機清單剩 ' + kept.length + ' 部。');
+    alert(tf('已移除 {a} 部，本機清單剩 {b} 部。', { a: missing.length, b: kept.length }));
     if (onDone) onDone();
   }
   function toast(message) {
@@ -3551,14 +4305,14 @@
     var partial = (cp && Array.isArray(cp.items) && cp.items.length) ? cp
       : (ds && !ds.complete && Array.isArray(ds.items) && ds.items.length ? ds : null);
     if (partial) {
-      ui.status.textContent = '找到未完成的掃描：已收集 ' + partial.items.length +
-        ' 部，下次從第 ' + (partial.nextPage || 1) + ' 頁續跑。要續跑還是重新掃描？';
+      ui.status.textContent = tf('找到未完成的掃描：已收集 {a} 部，下次從第 {page} 頁續跑。要續跑還是重新掃描？',
+        { a: partial.items.length, page: partial.nextPage || 1 });
       ui.actions.appendChild(scanButton('繼續掃描（補完清單）', 'primary', function () { runScan(ui, true); }));
       ui.actions.appendChild(scanButton('重新掃描', '', function () { runScan(ui, false); }));
       ui.actions.appendChild(scanButton('取消', '', function () { ui.close(); }));
     } else if (ds && ds.complete && Array.isArray(ds.items) && ds.items.length) {
-      ui.status.textContent = '已有完整清單 ' + ds.items.length +
-        ' 部。重新掃描期間不會覆蓋它，掃完才換新清單；中途取消清單保持原樣。';
+      ui.status.textContent = tf('已有完整清單 {a} 部。重新掃描期間不會覆蓋它，掃完才換新清單；中途取消清單保持原樣。',
+        { a: ds.items.length });
       ui.actions.appendChild(scanButton('重新掃描全部', 'primary', function () { runScan(ui, false); }));
       ui.actions.appendChild(scanButton('取消', '', function () { ui.close(); }));
     } else {
@@ -3635,7 +4389,7 @@
   }
   function randomNavigate(pool, mode) {
     if (!pool.length) {
-      alert('沒有可隨機播放的收藏。請先掃描全部收藏，或放寬目前篩選範圍。');
+      alert(t('沒有可隨機播放的收藏。請先掃描全部收藏，或放寬目前篩選範圍。'));
       return;
     }
     var result = pickRandom(pool, mode || getQueue().mode || 'shuffle');
@@ -3652,7 +4406,7 @@
         return;
       }
     }
-    alert('尚無上一部紀錄。');
+    alert(t('尚無上一部紀錄。'));
   }
 
   /* ============================================================
@@ -3805,19 +4559,19 @@
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>加入資料夾</h2><p>' + escapeHtml(it.code) + '</p>' +
+    modal.innerHTML = '<h2>' + t('加入資料夾') + '</h2><p>' + escapeHtml(it.code) + '</p>' +
       '<div class="jfp-folder-list"></div>' +
-      '<div class="jfp-row"><input type="text" class="jfp-new-folder" placeholder="新資料夾名稱" ' +
+      '<div class="jfp-row"><input type="text" class="jfp-new-folder" placeholder="' + t('新資料夾名稱') + '" ' +
       'style="flex:1;background:#1d1d24;color:#ececf1;border:1px solid #3a3a46;border-radius:9px;padding:8px 10px">' +
-      '<button class="jfp-btn jfp-add-folder">建立並加入</button>' +
-      '<button class="jfp-btn primary jfp-folder-close">完成</button></div>';
+      '<button class="jfp-btn jfp-add-folder">' + t('建立並加入') + '</button>' +
+      '<button class="jfp-btn primary jfp-folder-close">' + t('完成') + '</button></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
     function renderList() {
       var folders = getFolders();
       var assigned = folders.assign[it.slug] || [];
       var list = modal.querySelector('.jfp-folder-list');
-      list.innerHTML = folders.list.length ? '' : '<p>尚無資料夾，先在下方建立。</p>';
+      list.innerHTML = folders.list.length ? '' : '<p>' + t('尚無資料夾，先在下方建立。') + '</p>';
       folders.list.forEach(function (f) {
         var label = el('label');
         label.style.cssText = 'display:flex;gap:8px;align-items:center;padding:6px 0;cursor:pointer';
@@ -3875,26 +4629,26 @@
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
     modal.style.maxWidth = '640px';
-    modal.innerHTML = '<h2>手動歸類</h2><p>' + escapeHtml(it.code) + '</p>' +
-      '<p style="margin-top:14px"><b>女優</b></p>' +
+    modal.innerHTML = '<h2>' + t('手動歸類') + '</h2><p>' + escapeHtml(it.code) + '</p>' +
+      '<p style="margin-top:14px"><b>' + t('女優') + '</b></p>' +
       '<div class="jfp-mc-actresses" style="display:flex;flex-wrap:wrap;gap:6px"></div>' +
       '<div class="jfp-row">' +
       '<input type="text" class="jfp-mc-actress-input" list="jfp-mc-actress-list" ' +
-      'placeholder="輸入女優名後按新增（或 Enter）" ' +
+      'placeholder="' + t('輸入女優名後按新增（或 Enter）') + '" ' +
       'style="flex:1;background:#1d1d24;color:#ececf1;border:1px solid #3a3a46;border-radius:9px;padding:8px 10px">' +
       '<datalist id="jfp-mc-actress-list"></datalist>' +
-      '<button class="jfp-btn jfp-mc-add-actress">新增女優</button></div>' +
-      '<p style="margin-top:14px"><b>標籤</b></p>' +
+      '<button class="jfp-btn jfp-mc-add-actress">' + t('新增女優') + '</button></div>' +
+      '<p style="margin-top:14px"><b>' + t('標籤') + '</b></p>' +
       '<div class="jfp-mc-tags" style="display:flex;flex-wrap:wrap;gap:6px"></div>' +
       '<div class="jfp-row">' +
       '<input type="text" class="jfp-mc-tag-input" list="jfp-mc-tag-list" ' +
-      'placeholder="輸入標籤後按新增（或 Enter），可自創" ' +
+      'placeholder="' + t('輸入標籤後按新增（或 Enter），可自創') + '" ' +
       'style="flex:1;background:#1d1d24;color:#ececf1;border:1px solid #3a3a46;border-radius:9px;padding:8px 10px">' +
       '<datalist id="jfp-mc-tag-list"></datalist>' +
-      '<button class="jfp-btn jfp-mc-add-tag">新增標籤</button></div>' +
-      '<p style="color:#8b8b9c;font-size:12.5px">點名稱旁的 × 可移除。手動補的女優與標籤，之後補抓/修復不會覆蓋或加回已移除的。</p>' +
-      '<div class="jfp-row"><button class="jfp-btn jfp-mc-cancel">取消</button>' +
-      '<button class="jfp-btn primary jfp-mc-save">儲存歸類</button></div>';
+      '<button class="jfp-btn jfp-mc-add-tag">' + t('新增標籤') + '</button></div>' +
+      '<p style="color:#8b8b9c;font-size:12.5px">' + t('點名稱旁的 × 可移除。手動補的女優與標籤，之後補抓/修復不會覆蓋或加回已移除的。') + '</p>' +
+      '<div class="jfp-row"><button class="jfp-btn jfp-mc-cancel">' + t('取消') + '</button>' +
+      '<button class="jfp-btn primary jfp-mc-save">' + t('儲存歸類') + '</button></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
     // suggestions from existing library data
@@ -3926,20 +4680,20 @@
     }
     function renderChips() {
       var aWrap = modal.querySelector('.jfp-mc-actresses');
-      aWrap.innerHTML = actresses.length ? '' : '<span style="color:#8b8b9c">尚無女優資料</span>';
+      aWrap.innerHTML = actresses.length ? '' : '<span style="color:#8b8b9c">' + t('尚無女優資料') + '</span>';
       actresses.forEach(function (a, idx) {
-        aWrap.appendChild(chip(actressDisplayName(a) + (a.manual ? '（手動）' : ''), function () {
+        aWrap.appendChild(chip(actressDisplayName(a) + (a.manual ? t('（手動）') : ''), function () {
           if (!a.manual && a.id && a.id.indexOf('name:') !== 0) removedActressIds[a.id] = true;
           actresses.splice(idx, 1);
           renderChips();
         }));
       });
       var tWrap = modal.querySelector('.jfp-mc-tags');
-      tWrap.innerHTML = tags.length ? '' : '<span style="color:#8b8b9c">尚無標籤</span>';
-      tags.forEach(function (t, idx) {
-        tWrap.appendChild(chip(t + (addedTags[t] ? '（手動）' : ''), function () {
-          if (addedTags[t]) delete addedTags[t];
-          else removedTags[t] = true;
+      tWrap.innerHTML = tags.length ? '' : '<span style="color:#8b8b9c">' + t('尚無標籤') + '</span>';
+      tags.forEach(function (tag, idx) {
+        tWrap.appendChild(chip(tag + (addedTags[tag] ? t('（手動）') : ''), function () {
+          if (addedTags[tag]) delete addedTags[tag];
+          else removedTags[tag] = true;
           tags.splice(idx, 1);
           renderChips();
         }));
@@ -4029,7 +4783,7 @@
       var fresh = getMeta();
       fresh[it.slug] = entry;
       saveMeta(fresh);
-      scheduleBackupCheck('手動歸類有變更');
+      scheduleBackupCheck(t('手動歸類有變更'));
       back.remove();
       if (onDone) onDone();
     });
@@ -4039,11 +4793,11 @@
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>管理資料夾</h2><div class="jfp-folder-list"></div>' +
-      '<div class="jfp-row"><input type="text" class="jfp-new-folder" placeholder="新資料夾名稱" ' +
+    modal.innerHTML = '<h2>' + t('管理資料夾') + '</h2><div class="jfp-folder-list"></div>' +
+      '<div class="jfp-row"><input type="text" class="jfp-new-folder" placeholder="' + t('新資料夾名稱') + '" ' +
       'style="flex:1;background:#1d1d24;color:#ececf1;border:1px solid #3a3a46;border-radius:9px;padding:8px 10px">' +
-      '<button class="jfp-btn jfp-add-folder">建立</button>' +
-      '<button class="jfp-btn primary jfp-folder-close">完成</button></div>';
+      '<button class="jfp-btn jfp-add-folder">' + t('建立') + '</button>' +
+      '<button class="jfp-btn primary jfp-folder-close">' + t('完成') + '</button></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
     function renderList() {
@@ -4053,24 +4807,24 @@
         folders.assign[slug].forEach(function (id) { counts[id] = (counts[id] || 0) + 1; });
       });
       var list = modal.querySelector('.jfp-folder-list');
-      list.innerHTML = folders.list.length ? '' : '<p>尚無資料夾。</p>';
+      list.innerHTML = folders.list.length ? '' : '<p>' + t('尚無資料夾。') + '</p>';
       folders.list.forEach(function (f) {
         var row = el('div');
         row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:6px 0';
-        var name = el('span', '', f.name + '（' + (counts[f.id] || 0) + ' 部）');
+        var name = el('span', '', tf('{name}（{n} 部）', { name: f.name, n: counts[f.id] || 0 }));
         name.style.flex = '1';
-        var rename = el('button', 'jfp-tool', '改名');
+        var rename = el('button', 'jfp-tool', t('改名'));
         rename.addEventListener('click', function () {
-          var next = prompt('資料夾新名稱', f.name);
+          var next = prompt(t('資料夾新名稱'), f.name);
           if (!next || !next.trim()) return;
           var cur = getFolders();
           cur.list.forEach(function (x) { if (x.id === f.id) x.name = next.trim(); });
           saveFolders(cur);
           renderList();
         });
-        var del = el('button', 'jfp-tool', '刪除');
+        var del = el('button', 'jfp-tool', t('刪除'));
         del.addEventListener('click', function () {
-          if (!confirm('刪除資料夾「' + f.name + '」？影片本身與站方收藏不受影響。')) return;
+          if (!confirm(tf('刪除資料夾「{name}」？影片本身與站方收藏不受影響。', { name: f.name }))) return;
           var cur = getFolders();
           cur.list = cur.list.filter(function (x) { return x.id !== f.id; });
           Object.keys(cur.assign).forEach(function (slug) {
@@ -4259,7 +5013,7 @@
     var html = await resp.text();
     if (resp.status === 429 || resp.status === 403 ||
         /Error 1015|rate limited|banned you temporarily/i.test(html)) {
-      var err = new Error('站方限流');
+      var err = new Error(t('站方限流'));
       err.rateLimited = true;
       throw err;
     }
@@ -4364,19 +5118,19 @@
     if (cleanStoredActressNames(meta)) saveMeta(meta);
     var invalid = collectInvalidActresses(meta);
     if (!invalid.list.length) {
-      alert('女優名稱都已解析，沒有需要修復的。' +
-        (invalid.unrepairable ? '（另有 ' + invalid.unrepairable + ' 筆舊資料沒有站方 ID，無法修復，需重抓該片標籤。）' : ''));
+      alert(tf('女優名稱都已解析，沒有需要修復的。{extra}',
+        { extra: invalid.unrepairable
+            ? tf('（另有 {n} 筆舊資料沒有站方 ID，無法修復，需重抓該片標籤。）', { n: invalid.unrepairable })
+            : '' }));
       return;
     }
     var estMin = Math.max(1, Math.round(invalid.list.length * 2.4 / 60));
-    if (!confirm('發現 ' + invalid.list.length + ' 位女優名稱未解析（被誤抓成「選片」等導覽文字），' +
-      '影響 ' + invalid.affectedFilms + ' 部。\n修復只需抓這 ' + invalid.list.length +
-      ' 個女優頁（約 ' + estMin + ' 分鐘），不用重抓影片。\n' +
-      '會先只抓 1 位給你驗證，正確才繼續；限流會立即停，已修好的保留。繼續？')) return;
+    if (!confirm(tf('發現 {a} 位女優名稱未解析（被誤抓成「選片」等導覽文字），影響 {films} 部。\n修復只需抓這 {a} 個女優頁（約 {min} 分鐘），不用重抓影片。\n會先只抓 1 位給你驗證，正確才繼續；限流會立即停，已修好的保留。繼續？',
+      { a: invalid.list.length, films: invalid.affectedFilms, min: estMin }))) return;
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>修復女優名稱</h2><p class="jfp-img-status">先抓 1 位驗證解析…</p>' +
+    modal.innerHTML = '<h2>' + t('修復女優名稱') + '</h2><p class="jfp-img-status">' + t('先抓 1 位驗證解析…') + '</p>' +
       '<div class="jfp-progress"><div></div></div><div class="jfp-row"></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
@@ -4384,7 +5138,7 @@
     var bar = modal.querySelector('.jfp-progress>div');
     var row = modal.querySelector('.jfp-row');
     var cancelled = false;
-    var cancelBtn = el('button', 'jfp-btn danger', '取消（保留已修復）');
+    var cancelBtn = el('button', 'jfp-btn danger', t('取消（保留已修復）'));
     cancelBtn.addEventListener('click', function () { cancelled = true; });
     row.appendChild(cancelBtn);
     function finish(text) {
@@ -4392,7 +5146,7 @@
       status.textContent = text;
       bar.style.width = '100%';
       row.innerHTML = '';
-      var closeBtn = el('button', 'jfp-btn primary', '關閉');
+      var closeBtn = el('button', 'jfp-btn primary', t('關閉'));
       closeBtn.addEventListener('click', function () {
         back.remove();
         if (onDone) onDone();
@@ -4424,21 +5178,21 @@
         probe = await fetchModelName(candidate.id);
       } catch (err) {
         if (err && err.rateLimited) {
-          finish('站方限流中，已停止。等網站恢復正常瀏覽後再按修復續跑，已標記的保留。');
+          finish(t('站方限流中，已停止。等網站恢復正常瀏覽後再按修復續跑，已標記的保留。'));
           return;
         }
         if (/HTTP (404|410)/.test(err.message || '')) {
           markActressNameDead(meta, candidate.id);
           deadSkipped++;
           saveMeta(meta);
-          status.textContent = '第 ' + (pi + 1) + ' 位女優頁不存在（404），已標記跳過，試下一位…';
+          status.textContent = tf('第 {n} 位女優頁不存在（404），已標記跳過，試下一位…', { n: pi + 1 });
           continue;
         }
         failures++;
         continue;
       }
       if (!probe.picked) {
-        finish('女優頁解析不到姓名，已停止、沒有繼續抓。請截圖下面這段給我（遮住不想露出的標題）：\n' +
+        finish(t('女優頁解析不到姓名，已停止、沒有繼續抓。請截圖下面這段給我（遮住不想露出的標題）：') + '\n' +
           diagText(probe.entries));
         status.style.whiteSpace = 'pre-wrap';
         return;
@@ -4449,11 +5203,12 @@
     }
     if (!first) {
       var remain0 = collectInvalidActresses(meta).list.length;
-      finish('完成。' + (deadSkipped
-        ? deadSkipped + ' 位女優頁站方已不存在（404），已標記不再重試，名稱維持未解析但不擋修復。'
-        : '') +
-        (failures ? '另有 ' + failures + ' 位抓取失敗，稍後再按修復重試。' : '') +
-        (remain0 ? '尚有 ' + remain0 + ' 位未解析。' : '沒有其他未解析女優了。'));
+      finish(tf('完成。{dead}{fail}{remain}',
+        { dead: deadSkipped
+            ? tf('{n} 位女優頁站方已不存在（404），已標記不再重試，名稱維持未解析但不擋修復。', { n: deadSkipped })
+            : '',
+          fail: failures ? tf('另有 {n} 位抓取失敗，稍後再按修復重試。', { n: failures }) : '',
+          remain: remain0 ? tf('尚有 {n} 位未解析。', { n: remain0 }) : t('沒有其他未解析女優了。') }));
       return;
     }
     var inTitles = 0;
@@ -4461,11 +5216,10 @@
       var hit = actressEntries(meta[slug]).some(function (a) { return a.id === first.id; });
       if (hit && (titleBySlug[slug] || '').indexOf(probe.picked.name) !== -1) inTitles++;
     });
-    if (!confirm('驗證第 1 位（收藏中 ' + first.count + ' 部）：解析出「' + probe.picked.name +
-      '」（來源 ' + probe.picked.source + '；你的收藏標題中有 ' + inTitles + ' 部含此名）。\n' +
-      '正確按「確定」繼續修復其餘 ' + (invalid.list.length - probeIndex - 1) +
-      ' 位；不對按「取消」，我不會繼續抓。')) {
-      finish('你取消了驗證，未套用、未繼續抓。請截圖下面這段給我（遮住不想露出的標題）：\n' +
+    if (!confirm(tf('驗證第 1 位（收藏中 {count} 部）：解析出「{name}」（來源 {source}；你的收藏標題中有 {inTitles} 部含此名）。\n正確按「確定」繼續修復其餘 {rest} 位；不對按「取消」，我不會繼續抓。',
+      { count: first.count, name: probe.picked.name, source: probe.picked.source,
+        inTitles: inTitles, rest: invalid.list.length - probeIndex - 1 }))) {
+      finish(t('你取消了驗證，未套用、未繼續抓。請截圖下面這段給我（遮住不想露出的標題）：') + '\n' +
         diagText(probe.entries));
       status.style.whiteSpace = 'pre-wrap';
       return;
@@ -4490,10 +5244,11 @@
         } else {
           failures++;
           if (failureDiag.length < 10) {
-            failureDiag.push('ID ' + String(entry.id).slice(0, 4) + '…（' + entry.count +
-              ' 部）解析不到姓名，候選：' + result.entries.slice(0, 4).map(function (e) {
-                return e.source + '=' + String(e.text || '').slice(0, 30);
-              }).join('；'));
+            failureDiag.push(tf('ID {id}…（{count} 部）解析不到姓名，候選：{cands}',
+              { id: String(entry.id).slice(0, 4), count: entry.count,
+                cands: result.entries.slice(0, 4).map(function (e) {
+                  return e.source + '=' + String(e.text || '').slice(0, 30);
+                }).join('；') }));
           }
         }
       } catch (err) {
@@ -4504,8 +5259,9 @@
         } else {
           failures++;
           if (failureDiag.length < 10) {
-            failureDiag.push('ID ' + String(entry.id).slice(0, 4) + '…（' + entry.count +
-              ' 部）抓取失敗：' + (err.message || err));
+            failureDiag.push(tf('ID {id}…（{count} 部）抓取失敗：{reason}',
+              { id: String(entry.id).slice(0, 4), count: entry.count,
+                reason: err.message || err }));
           }
         }
       }
@@ -4514,53 +5270,54 @@
         saveJSON('jfp_models_v1', cache);
       }
       if ((i + 1) % 5 === 0 || i === invalid.list.length - 1) {
-        status.textContent = '修復中：' + (i + 1) + ' / ' + invalid.list.length +
-          ' 位（成功 ' + repaired + '、失敗 ' + failures + '）…';
+        status.textContent = tf('修復中：{a} / {b} 位（成功 {ok}、失敗 {fail}）…',
+          { a: i + 1, b: invalid.list.length, ok: repaired, fail: failures });
         bar.style.width = ((i + 1) / invalid.list.length * 100) + '%';
       }
     }
     saveJSON('jfp_models_v1', cache);
     var remain = collectInvalidActresses(meta).list.length;
-    finish((rateLimited ? '站方限流，已立即停止。等恢復後再按修復，只會續抓未修好的。'
-      : cancelled ? '已取消。' : '完成。') +
-      '本次修復 ' + repaired + ' / ' + invalid.list.length + ' 位女優，更新 ' + filmsUpdated +
-      ' 部片的名稱' +
-      (deadSkipped ? '；' + deadSkipped + ' 位女優頁不存在（404）已標記不再重試' : '') +
-      (failures ? '；' + failures + ' 位解析不到姓名（維持未解析）' : '') +
-      (remain ? '；尚有 ' + remain + ' 位未解析。' : '；全部女優名稱已解析。') +
-      (failureDiag.length
-        ? '\n失敗明細（可貼到 GitHub Issues）：\n' + failureDiag.join('\n')
-        : ''));
+    finish(tf('{head}本次修復 {a} / {b} 位女優，更新 {films} 部片的名稱{dead}{fail}{remain}{diag}',
+      { head: rateLimited ? t('站方限流，已立即停止。等恢復後再按修復，只會續抓未修好的。')
+          : cancelled ? t('已取消。') : t('完成。'),
+        a: repaired, b: invalid.list.length, films: filmsUpdated,
+        dead: deadSkipped ? tf('；{n} 位女優頁不存在（404）已標記不再重試', { n: deadSkipped }) : '',
+        fail: failures ? tf('；{n} 位解析不到姓名（維持未解析）', { n: failures }) : '',
+        remain: remain ? tf('；尚有 {n} 位未解析。', { n: remain }) : t('；全部女優名稱已解析。'),
+        diag: failureDiag.length
+          ? '\n' + t('失敗明細（可貼到 GitHub Issues）：') + '\n' + failureDiag.join('\n')
+          : '' }));
     status.style.whiteSpace = 'pre-wrap';
   }
 
 
   function actressAuditReportText(audit) {
     var lines = [];
-    lines.push('收藏 ' + audit.totalFilms + ' 部、女優ID ' + audit.distinctIds + ' 個');
-    lines.push('無女優資料影片：' + audit.filmsNoActress + ' 部；無有效女優名影片：' +
-      audit.filmsNoUsable + ' 部');
-    lines.push('未解析女優ID：' + audit.unresolvedIds.length + ' 個（影響 ' +
-      audit.unresolvedFilms + ' 部）；女優頁已不存在：' + audit.deadIds.length + ' 個');
-    lines.push('同名多ID（可能是不同人同名、或同一人多頁）：' + audit.homonyms.length + ' 組');
+    lines.push(tf('收藏 {a} 部、女優ID {b} 個', { a: audit.totalFilms, b: audit.distinctIds }));
+    lines.push(tf('無女優資料影片：{a} 部；無有效女優名影片：{b} 部',
+      { a: audit.filmsNoActress, b: audit.filmsNoUsable }));
+    lines.push(tf('未解析女優ID：{a} 個（影響 {films} 部）；女優頁已不存在：{dead} 個',
+      { a: audit.unresolvedIds.length, films: audit.unresolvedFilms, dead: audit.deadIds.length }));
+    lines.push(tf('同名多ID（可能是不同人同名、或同一人多頁）：{n} 組', { n: audit.homonyms.length }));
     audit.homonyms.slice(0, 15).forEach(function (h) {
-      lines.push('  ' + h.name + '：' + Object.keys(h.ids).length + ' 個ID、' + h.films + ' 部');
+      lines.push(tf('  {name}：{ids} 個ID、{films} 部', { name: h.name, ids: Object.keys(h.ids).length, films: h.films }));
     });
-    lines.push('同ID多名（同一ID被解析成不同名字）：' + audit.multiNameIds.length + ' 個');
+    lines.push(tf('同ID多名（同一ID被解析成不同名字）：{n} 個', { n: audit.multiNameIds.length }));
     audit.multiNameIds.slice(0, 15).forEach(function (x) {
-      lines.push('  ID ' + String(x.id).slice(0, 4) + '…：' +
-        Object.keys(x.names).join(' / ') + '（' + x.films + ' 部）');
+      lines.push(tf('  ID {id}…：{names}（{films} 部）',
+        { id: String(x.id).slice(0, 4), names: Object.keys(x.names).join(' / '), films: x.films }));
     });
-    lines.push('疑似截斷ID（舊版解析截斷 slug，可能合併不同人）：' +
-      audit.suspiciousIds.length + ' 個');
+    lines.push(tf('疑似截斷ID（舊版解析截斷 slug，可能合併不同人）：{n} 個',
+      { n: audit.suspiciousIds.length }));
     audit.suspiciousIds.slice(0, 20).forEach(function (x) {
-      lines.push('  ' + x.id + '：' + x.films + ' 部，名稱 ' +
-        (Object.keys(x.names).join(' / ') || '未解析'));
+      lines.push(tf('  {id}：{films} 部，名稱 {names}',
+        { id: x.id, films: x.films,
+          names: Object.keys(x.names).join(' / ') || t('未解析') }));
     });
-    lines.push('純英文短名（需確認是否完整姓名）：' +
-      (audit.genericNames.join('、') || '無'));
-    lines.push('手動歸類筆數：' + audit.manualEntries +
-      '；女優名快取與收藏不一致：' + audit.cacheMismatch + ' 個');
+    lines.push(tf('純英文短名（需確認是否完整姓名）：{names}',
+      { names: audit.genericNames.join('、') || t('無') }));
+    lines.push(tf('手動歸類筆數：{a}；女優名快取與收藏不一致：{b} 個',
+      { a: audit.manualEntries, b: audit.cacheMismatch }));
     return lines.join('\n');
   }
 
@@ -4586,16 +5343,16 @@
     if (cleanStoredActressNames(meta)) saveMeta(meta);
     var targets = suspiciousActressFilms(all, meta);
     if (!targets.length) {
-      alert('沒有可疑或未解析女優的影片需要重抓。');
+      alert(t('沒有可疑或未解析女優的影片需要重抓。'));
       return;
     }
     var estMin = Math.max(1, Math.round(targets.length * 2.4 / 60));
-    if (!confirm('將重抓 ' + targets.length + ' 部影片頁，修正疑似截斷的女優ID與未解析女優' +
-      '（約 ' + estMin + ' 分鐘，單線限速、可取消，手動歸類保留）。繼續？')) return;
+    if (!confirm(tf('將重抓 {n} 部影片頁，修正疑似截斷的女優ID與未解析女優（約 {min} 分鐘，單線限速、可取消，手動歸類保留）。繼續？',
+      { n: targets.length, min: estMin }))) return;
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>重抓可疑女優影片</h2><p class="jfp-img-status">準備中…</p>' +
+    modal.innerHTML = '<h2>' + t('重抓可疑女優影片') + '</h2><p class="jfp-img-status">' + t('準備中…') + '</p>' +
       '<div class="jfp-progress"><div></div></div><div class="jfp-row"></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
@@ -4603,7 +5360,7 @@
     var bar = modal.querySelector('.jfp-progress>div');
     var row = modal.querySelector('.jfp-row');
     var cancelled = false;
-    var cancelBtn = el('button', 'jfp-btn danger', '取消（保留已抓）');
+    var cancelBtn = el('button', 'jfp-btn danger', t('取消（保留已抓）'));
     cancelBtn.addEventListener('click', function () { cancelled = true; });
     row.appendChild(cancelBtn);
     var idChanged = 0;
@@ -4666,27 +5423,26 @@
         failures++;
       }
       saveMeta(meta);
-      status.textContent = '重抓中：' + (i + 1) + ' / ' + targets.length +
-        '（ID已修正 ' + idChanged + ' 部、有女優名 ' + nameRecovered + ' 部）…';
+      status.textContent = tf('重抓中：{a} / {b}（ID已修正 {fixed} 部、有女優名 {named} 部）…',
+        { a: i + 1, b: targets.length, fixed: idChanged, named: nameRecovered });
       bar.style.width = ((i + 1) / targets.length * 100) + '%';
       if (i < targets.length - 1) await sleep(1800 + Math.random() * 800);
     }
     saveMeta(meta);
     var after = computeActressAudit(all, meta, loadModelCache());
     status.style.whiteSpace = 'pre-wrap';
-    status.textContent = (rateLimited ? '站方限流，已立即停止，已抓的保留。'
-      : cancelled ? '已取消。' : '完成。') +
-      '重抓 ' + targets.length + ' 部：女優ID已修正 ' + idChanged + ' 部、有有效女優名 ' +
-      nameRecovered + ' 部、仍無 ' + stillUnresolved + ' 部' +
-      (failures ? '、失敗 ' + failures + ' 部' : '') + '。\n' +
-      '重抓後稽核：未解析ID ' + after.unresolvedIds.length + ' 個、同名多ID ' +
-      after.homonyms.length + ' 組、同ID多名 ' + after.multiNameIds.length +
-      ' 個、疑似截斷ID ' + after.suspiciousIds.length + ' 個。' +
-      (after.unresolvedIds.length
-        ? '\n再按「修復女優名」處理剩下的未解析ID；失敗明細會列出原因。' : '');
+    status.textContent = tf('{head}重抓 {n} 部：女優ID已修正 {fixed} 部、有有效女優名 {named} 部、仍無 {still}{fail}。\n重抓後稽核：未解析ID {unresolved} 個、同名多ID {homonyms} 組、同ID多名 {multi} 個、疑似截斷ID {suspicious} 個。{next}',
+      { head: rateLimited ? t('站方限流，已立即停止，已抓的保留。')
+          : cancelled ? t('已取消。') : t('完成。'),
+        n: targets.length, fixed: idChanged, named: nameRecovered, still: stillUnresolved,
+        fail: failures ? tf('，失敗 {n} 部', { n: failures }) : '',
+        unresolved: after.unresolvedIds.length, homonyms: after.homonyms.length,
+        multi: after.multiNameIds.length, suspicious: after.suspiciousIds.length,
+        next: after.unresolvedIds.length
+          ? '\n' + t('再按「修復女優名」處理剩下的未解析ID；失敗明細會列出原因。') : '' });
     bar.style.width = '100%';
     row.innerHTML = '';
-    var closeBtn = el('button', 'jfp-btn primary', '關閉');
+    var closeBtn = el('button', 'jfp-btn primary', t('關閉'));
     closeBtn.addEventListener('click', function () {
       back.remove();
       if (onDone) onDone();
@@ -4704,13 +5460,13 @@
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
     modal.style.maxWidth = '680px';
-    modal.innerHTML = '<h2>女優名稽核</h2>' +
+    modal.innerHTML = '<h2>' + t('女優名稽核') + '</h2>' +
       '<p class="jfp-img-status" style="white-space:pre-wrap;max-height:55vh;overflow:auto"></p>' +
       '<div class="jfp-row">' +
-      '<button class="jfp-btn jfp-audit-copy">複製報告</button>' +
-      '<button class="jfp-btn primary jfp-audit-refetch">重抓可疑影片（' +
-      targets.length + ' 部）</button>' +
-      '<button class="jfp-btn jfp-audit-close">關閉</button></div>';
+      '<button class="jfp-btn jfp-audit-copy">' + t('複製報告') + '</button>' +
+      '<button class="jfp-btn primary jfp-audit-refetch">' +
+      tf('重抓可疑影片（{n} 部）', { n: targets.length }) + '</button>' +
+      '<button class="jfp-btn jfp-audit-close">' + t('關閉') + '</button></div>';
     modal.querySelector('.jfp-img-status').textContent = actressAuditReportText(audit);
     back.appendChild(modal);
     document.body.appendChild(back);
@@ -4718,7 +5474,7 @@
       if (navigator.clipboard) {
         navigator.clipboard.writeText(actressAuditReportText(audit));
       }
-      this.textContent = '已複製';
+      this.textContent = t('已複製');
     });
     modal.querySelector('.jfp-audit-close').addEventListener('click', function () {
       back.remove();
@@ -4741,16 +5497,16 @@
       return !actressEntries(m).some(hasUsableActressName);
     });
     if (!targets.length) {
-      alert('沒有未分類女優的影片，每部都有至少一位有效女優名。');
+      alert(t('沒有未分類女優的影片，每部都有至少一位有效女優名。'));
       return;
     }
     var estMin = Math.max(1, Math.round(targets.length * 2.4 / 60));
-    if (!confirm('有 ' + targets.length + ' 部影片沒有有效女優名，將逐部重抓這些影片頁' +
-      '（約 ' + estMin + ' 分鐘，單線限速、可取消）。繼續？')) return;
+    if (!confirm(tf('有 {n} 部影片沒有有效女優名，將逐部重抓這些影片頁（約 {min} 分鐘，單線限速、可取消）。繼續？',
+      { n: targets.length, min: estMin }))) return;
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>補抓未分類女優</h2><p class="jfp-img-status">準備中…</p>' +
+    modal.innerHTML = '<h2>' + t('補抓未分類女優') + '</h2><p class="jfp-img-status">' + t('準備中…') + '</p>' +
       '<div class="jfp-progress"><div></div></div><div class="jfp-row"></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
@@ -4758,7 +5514,7 @@
     var bar = modal.querySelector('.jfp-progress>div');
     var row = modal.querySelector('.jfp-row');
     var cancelled = false;
-    var cancelBtn = el('button', 'jfp-btn danger', '取消（保留已抓）');
+    var cancelBtn = el('button', 'jfp-btn danger', t('取消（保留已抓）'));
     cancelBtn.addEventListener('click', function () { cancelled = true; });
     row.appendChild(cancelBtn);
     var recovered = 0;
@@ -4831,11 +5587,9 @@
                 }
                 return false;
               }).length;
-              diagSample = '仍抓不到的樣本結構：/models/ 連結共 ' + links.length +
-                ' 條（h6 內 ' + inH6 + ' 條、導覽區 ' +
-                links.filter(inChrome).length + ' 條），h6 元素 ' +
-                doc.querySelectorAll('h6').length + ' 個，本次解析女優 ' +
-                parsed.actresses.length + ' 位。';
+              diagSample = tf('仍抓不到的樣本結構：/models/ 連結共 {a} 條（h6 內 {b} 條、導覽區 {c} 條），h6 元素 {d} 個，本次解析女優 {e} 位。',
+                { a: links.length, b: inH6, c: links.filter(inChrome).length,
+                  d: doc.querySelectorAll('h6').length, e: parsed.actresses.length });
             }
           }
         }
@@ -4844,25 +5598,27 @@
         failures++;
       }
       saveMeta(meta);
-      status.textContent = '補抓中：' + (i + 1) + ' / ' + targets.length +
-        '（找回女優名 ' + recovered + ' 部、仍無 ' + stillNone + ' 部）…';
+      status.textContent = tf('補抓中：{a} / {b}（找回女優名 {ok} 部、仍無 {none} 部）…',
+        { a: i + 1, b: targets.length, ok: recovered, none: stillNone });
       bar.style.width = ((i + 1) / targets.length * 100) + '%';
       if (i < targets.length - 1) await sleep(1800 + Math.random() * 800);
     }
     saveMeta(meta);
     status.style.whiteSpace = 'pre-wrap';
-    status.textContent = (rateLimited ? '站方限流，已立即停止，已抓的保留。'
-      : cancelled ? '已取消。' : '完成。') +
-      '共 ' + targets.length + ' 部：找回有效女優名 ' + recovered + ' 部、仍無 ' +
-      stillNone + ' 部' + (dead ? '、頁面不存在 ' + dead + ' 部已標記' : '') +
-      (failures ? '、失敗 ' + failures + ' 部' : '') + '。' +
-      (stillNone && diagSample ? '\n' + diagSample + '請把這段貼到 GitHub Issues，我照結構修解析。' : '') +
-      (collectInvalidActresses(meta).list.length
-        ? '\n另有 ' + collectInvalidActresses(meta).list.length +
-          ' 位女優名未解析，按「修復女優名」處理。' : '');
+    status.textContent = tf('{head}共 {n} 部：找回有效女優名 {ok} 部、仍無 {none} 部{dead}{fail}。{diag}{more}',
+      { head: rateLimited ? t('站方限流，已立即停止，已抓的保留。')
+          : cancelled ? t('已取消。') : t('完成。'),
+        n: targets.length, ok: recovered, none: stillNone,
+        dead: dead ? tf('，頁面不存在 {n} 部已標記', { n: dead }) : '',
+        fail: failures ? tf('，失敗 {n} 部', { n: failures }) : '',
+        diag: stillNone && diagSample
+          ? '\n' + diagSample + t('請把這段貼到 GitHub Issues，我照結構修解析。') : '',
+        more: collectInvalidActresses(meta).list.length
+          ? '\n' + tf('另有 {n} 位女優名未解析，按「修復女優名」處理。',
+              { n: collectInvalidActresses(meta).list.length }) : '' });
     bar.style.width = '100%';
     row.innerHTML = '';
-    var closeBtn = el('button', 'jfp-btn primary', '關閉');
+    var closeBtn = el('button', 'jfp-btn primary', t('關閉'));
     closeBtn.addEventListener('click', function () {
       back.remove();
       if (onDone) onDone();
@@ -4882,19 +5638,20 @@
         return meta[it.slug] && meta[it.slug].v === 2 && meta[it.slug].tags && meta[it.slug].tags.length;
       }).length;
       var invalid0 = collectInvalidActresses(meta).list.length;
-      alert('全部 ' + all.length + ' 部標籤都已抓過，其中 ' + withTags0 + ' 部有標籤。' +
-        (invalid0
-          ? '另有 ' + invalid0 + ' 位女優名稱未解析，請按「修復女優名」按鈕（只抓女優頁）。'
-          : '女優名稱也都已解析。'));
+      alert(tf('全部 {a} 部標籤都已抓過，其中 {b} 部有標籤。{more}',
+        { a: all.length, b: withTags0,
+          more: invalid0
+            ? tf('另有 {n} 位女優名稱未解析，請按「修復女優名」按鈕（只抓女優頁）。', { n: invalid0 })
+            : t('女優名稱也都已解析。') }));
       return;
     }
     var estMin = Math.max(1, Math.round(todo.length * 2.4 / 60));
-    if (!confirm('將逐部抓取 ' + todo.length + ' 部的女優與站方標籤（約 ' + estMin +
-      ' 分鐘，可取消，已抓的會保留）。繼續？')) return;
+    if (!confirm(tf('將逐部抓取 {n} 部的女優與站方標籤（約 {min} 分鐘，可取消，已抓的會保留）。繼續？',
+      { n: todo.length, min: estMin }))) return;
     injectStyles();
     var back = el('div', 'jfp-modal-back');
     var modal = el('div', 'jfp-modal');
-    modal.innerHTML = '<h2>補抓女優／標籤</h2><p class="jfp-img-status">準備中…</p>' +
+    modal.innerHTML = '<h2>' + t('補抓女優／標籤') + '</h2><p class="jfp-img-status">' + t('準備中…') + '</p>' +
       '<div class="jfp-progress"><div></div></div><div class="jfp-row"></div>';
     back.appendChild(modal);
     document.body.appendChild(back);
@@ -4902,7 +5659,7 @@
     var bar = modal.querySelector('.jfp-progress>div');
     var row = modal.querySelector('.jfp-row');
     var cancelled = false;
-    var cancelBtn = el('button', 'jfp-btn danger', '取消（保留已抓）');
+    var cancelBtn = el('button', 'jfp-btn danger', t('取消（保留已抓）'));
     cancelBtn.addEventListener('click', function () { cancelled = true; });
     row.appendChild(cancelBtn);
     var index = 0;
@@ -4930,8 +5687,8 @@
             dead++;
             done++;
             if (done % 10 === 0 || done === todo.length) {
-              status.textContent = '抓取中：' + done + ' / ' + todo.length +
-                '（失敗 ' + failures + ' 部、頁面不存在 ' + dead + ' 部）…';
+              status.textContent = tf('抓取中：{a} / {b}（失敗 {fail} 部、頁面不存在 {dead} 部）…',
+                { a: done, b: todo.length, fail: failures, dead: dead });
               bar.style.width = (done / todo.length * 100) + '%';
             }
             await sleep(1800 + Math.random() * 800);
@@ -4969,14 +5726,14 @@
         } catch (err) {
           if (err && err.rateLimited) rateLimited = true;
           failures++;
-          var reason = (err && err.message) || '未知錯誤';
+          var reason = (err && err.message) || t('未知錯誤');
           failReasons[reason] = (failReasons[reason] || 0) + 1;
         }
         done++;
         if (done % 20 === 0) saveMeta(meta);
         if (done % 10 === 0 || done === todo.length) {
-          status.textContent = '抓取中：' + done + ' / ' + todo.length +
-            '（失敗 ' + failures + ' 部）…';
+          status.textContent = tf('抓取中：{a} / {b}（失敗 {fail} 部）…',
+            { a: done, b: todo.length, fail: failures });
           bar.style.width = (done / todo.length * 100) + '%';
         }
         if (rateLimited) break;
@@ -4992,24 +5749,26 @@
     var withActresses = all.filter(function (it) {
       return meta[it.slug] && meta[it.slug].actresses && meta[it.slug].actresses.length;
     }).length;
-    status.textContent = (rateLimited
-      ? '站方限流（Error 1015），已立即停止。請等網站恢復正常瀏覽後再按補抓續跑，已抓資料保留。'
-      : cancelled ? '已取消。' : '完成。') +
-      '目前 ' + got + ' / ' + all.length + ' 部有資料，其中 ' + withTags +
-      ' 部抓到標籤、' + withActresses + ' 部抓到女優' +
-      (dead ? '，' + dead + ' 部站方頁面不存在（404）已標記、不再重試' : '') +
-      (failures
-        ? '，本次失敗 ' + failures + ' 部（' +
-          Object.keys(failReasons).map(function (r) { return r + ' ×' + failReasons[r]; }).join('、') +
-          '；下次補抓會重試）'
-        : '') +
-      (collectInvalidActresses(meta).list.length
-        ? '。另有 ' + collectInvalidActresses(meta).list.length +
-          ' 位女優名稱未解析，請按「修復女優名」按鈕只修女優頁，不用等標籤補抓完成、不用重抓影片。'
-        : '') + '。';
+    status.textContent = tf('{head}目前 {got} / {all} 部有資料，其中 {withTags} 部抓到標籤、{withActresses} 部抓到女優{dead}{fail}{more}。',
+      { head: rateLimited
+          ? t('站方限流（Error 1015），已立即停止。請等網站恢復正常瀏覽後再按補抓續跑，已抓資料保留。')
+          : cancelled ? t('已取消。') : t('完成。'),
+        got: got, all: all.length, withTags: withTags, withActresses: withActresses,
+        dead: dead ? tf('，{n} 部站方頁面不存在（404）已標記、不再重試', { n: dead }) : '',
+        fail: failures
+          ? tf('，本次失敗 {n} 部（{reasons}；下次補抓會重試）',
+              { n: failures,
+                reasons: Object.keys(failReasons).map(function (r) {
+                  return r + ' ×' + failReasons[r];
+                }).join('、') })
+          : '',
+        more: collectInvalidActresses(meta).list.length
+          ? tf('。另有 {n} 位女優名稱未解析，請按「修復女優名」按鈕只修女優頁，不用等標籤補抓完成、不用重抓影片。',
+              { n: collectInvalidActresses(meta).list.length })
+          : '' });
     bar.style.width = '100%';
     row.innerHTML = '';
-    var closeBtn = el('button', 'jfp-btn primary', '關閉');
+    var closeBtn = el('button', 'jfp-btn primary', t('關閉'));
     closeBtn.addEventListener('click', function () {
       back.remove();
       if (onDone) onDone();
@@ -5081,7 +5840,7 @@
             previewState.failCount++;
             if (previewState.failCount >= 3 && !previewState.deriveDisabled) {
               previewState.deriveDisabled = true;
-              toast('預覽網址推導連續失敗，已停用。請回收藏頁按工具列「偵測預覽格式」，把結果貼到 GitHub Issues，我照真實結構修。');
+              toast(t('預覽網址推導連續失敗，已停用。請回收藏頁按工具列「偵測預覽格式」，把結果貼到 GitHub Issues，我照真實結構修。'));
             }
           }
         });
@@ -5414,7 +6173,7 @@
           frag.appendChild(o);
         });
         select.appendChild(frag);
-        var none = el('option', '', '未分類／未抓取');
+        var none = el('option', '', t('未分類／未抓取'));
         none.value = '__none';
         select.appendChild(none);
         select.value = current;
@@ -5424,9 +6183,9 @@
       Object.keys(folders.assign).forEach(function (slug) {
         folders.assign[slug].forEach(function (id) { fCounts[id] = (fCounts[id] || 0) + 1; });
       });
-      fill(overlay.querySelector('.jfp-folder-filter'), '全部資料夾',
+      fill(overlay.querySelector('.jfp-folder-filter'), t('全部資料夾'),
         folders.list.map(function (f) {
-          return { value: f.id, label: '📁 ' + f.name + '（' + (fCounts[f.id] || 0) + '）' };
+          return { value: f.id, label: tf('📁 {name}（{n}）', { name: f.name, n: fCounts[f.id] || 0 }) };
         }), overlayState.folderFilter);
       if (folderDropdown) folderDropdown.rebuild();
       function topTagCounts() {
@@ -5690,28 +6449,28 @@
     async function verifyParse3() {
       var sample = items.slice(0, 3);
       var meta = getMeta();
-      var lines = ['樣本驗證（新解析 vs 舊存檔）：'];
+      var lines = [t('樣本驗證（新解析 vs 舊存檔）：')];
       for (var i = 0; i < sample.length; i++) {
         try {
           var resp = await fetch(sample[i].url, { credentials: 'same-origin' });
           var html = await resp.text();
           if (resp.status === 429 || resp.status === 403 ||
               /Error 1015|rate limited/i.test(html)) {
-            lines.push('站方限流，已停止驗證。');
+            lines.push(t('站方限流，已停止驗證。'));
             break;
           }
           var parsed = parseMeta(new DOMParser().parseFromString(html, 'text/html'));
           var old = meta[sample[i].slug];
-          lines.push('第 ' + (i + 1) + ' 部：新標籤 ' + parsed.tags.length +
-            ' 個、女優 ' + parsed.actresses.length + ' 位（頁面直接給完整姓名 ' +
-            parsed.actresses.filter(function (a) { return isValidActressName(a.name); }).length +
-            ' 位，其餘補抓時解析）；舊存檔標籤 ' + (old && old.tags ? old.tags.length : 0) + ' 個');
+          lines.push(tf('第 {n} 部：新標籤 {tags} 個、女優 {actresses} 位（頁面直接給完整姓名 {named} 位，其餘補抓時解析）；舊存檔標籤 {oldTags} 個',
+            { n: i + 1, tags: parsed.tags.length, actresses: parsed.actresses.length,
+              named: parsed.actresses.filter(function (a) { return isValidActressName(a.name); }).length,
+              oldTags: old && old.tags ? old.tags.length : 0 }));
         } catch (err) {
-          lines.push('第 ' + (i + 1) + ' 部：抓取失敗 ' + (err.message || err));
+          lines.push(tf('第 {n} 部：抓取失敗 {reason}', { n: i + 1, reason: err.message || err }));
         }
         await sleep(1500);
       }
-      lines.push('判讀：新標籤每部約 5–25 個＝正確；若仍破百＝解析還沒修好，先別全量重抓，把這段貼到 GitHub Issues。');
+      lines.push(t('判讀：新標籤每部約 5–25 個＝正確；若仍破百＝解析還沒修好，先別全量重抓，把這段貼到 GitHub Issues。'));
       alert(lines.join('\n'));
     }
     var toolsMenu = overlay.querySelector('.jfp-tools-menu');
@@ -5740,7 +6499,7 @@
     });
     overlay.querySelector('.jfp-reshuffle').addEventListener('click', function () {
       var q = getQueue(); q.remaining = []; q.scopeKey = ''; saveQueue(q); render();
-      alert('洗牌佇列已重置，下次隨機播放會重新洗牌。');
+      alert(t('洗牌佇列已重置，下次隨機播放會重新洗牌。'));
     });
     var fileInput = overlay.querySelector('.jfp-import-file');
     var ioMenu = overlay.querySelector('.jfp-io-menu');
@@ -5756,7 +6515,7 @@
       var file = fileInput.files && fileInput.files[0];
       if (!file) return;
       if (file.size > 20 * 1024 * 1024) {
-        alert('匯入失敗：檔案超過 20MB，不像本工具的備份檔。');
+        alert(t('匯入失敗：檔案超過 20MB，不像本工具的備份檔。'));
         return;
       }
       file.text().then(function (text) {
@@ -5764,7 +6523,7 @@
           var data = JSON.parse(text);
           var invalidReason = validateImportData(data);
           if (invalidReason) {
-            alert('匯入失敗：' + invalidReason + '。未更動任何本機資料。');
+            alert(tf('匯入失敗：{reason}。未更動任何本機資料。', { reason: invalidReason }));
             return;
           }
           var ratings = getRatings();
@@ -5814,10 +6573,10 @@
             saveMeta(curM);
           }
           refreshFilterOptions();
-          alert('匯入完成：合併 ' + merged + ' 筆喜愛等級（以番號 slug 對應），資料夾與女優／標籤一併合併。');
+          alert(tf('匯入完成：合併 {n} 筆喜愛等級（以番號 slug 對應），資料夾與女優／標籤一併合併。', { n: merged }));
           render();
         } catch (e) {
-          alert('匯入失敗：檔案不是有效的 JSON 備份。');
+          alert(t('匯入失敗：檔案不是有效的 JSON 備份。'));
         }
       });
     });
@@ -5892,10 +6651,10 @@
           items = getItems();
           refreshFilterOptions();
           render();
-          toast('已同步 ' + added + ' 部新收藏');
-          maybeRemindBackup('同步了 ' + added + ' 部新收藏');
+          toast(tf('已同步 {n} 部新收藏', { n: added }));
+          maybeRemindBackup(tf('同步了 {n} 部新收藏', { n: added }));
         } else if (err && err.rateLimited) {
-          toast('站方限流中，同步已停止，等恢復後再試');
+          toast(t('站方限流中，同步已停止，等恢復後再試'));
         }
       });
     }, 1500);
@@ -5923,21 +6682,20 @@
     bar.appendChild(scanButton('掃描全部收藏並匯出', 'primary', startScanFlow));
     bar.appendChild(scanButton('開啟新介面', 'accent', openOverlay));
     bar.appendChild(scanButton('同步收藏', '', function () {
-      toast('同步收藏中…');
+      toast(t('同步收藏中…'));
       syncNewFavourites(function (added, err) {
-        if (err) { toast('同步失敗：' + (err.message || err)); return; }
-        if (added) maybeRemindBackup('同步了 ' + added + ' 部新收藏');
+        if (err) { toast(tf('同步失敗：{reason}', { reason: err.message || err })); return; }
+        if (added) maybeRemindBackup(tf('同步了 {n} 部新收藏', { n: added }));
         var siteTotal = detectTotal();
         var localCount = getItems().length;
         if (siteTotal && localCount > siteTotal) {
-          if (confirm('本機 ' + localCount + ' 部，站方 ' + siteTotal +
-              ' 部，本機多了 ' + (localCount - siteTotal) +
-              ' 部，可能是已取消收藏。\n要完整掃描比對、確認後移除嗎？')) {
+          if (confirm(tf('本機 {local} 部，站方 {site} 部，本機多了 {diff} 部，可能是已取消收藏。\n要完整掃描比對、確認後移除嗎？',
+              { local: localCount, site: siteTotal, diff: localCount - siteTotal }))) {
             checkUnfavourited(function () { refreshToolbar(); });
             return;
           }
         }
-        toast(added ? '已同步 ' + added + ' 部新收藏' : '沒有新收藏，已是最新');
+        toast(added ? tf('已同步 {n} 部新收藏', { n: added }) : t('沒有新收藏，已是最新'));
       }, true);
     }));
     bar.appendChild(scanButton('隨機播放', '', function () {
@@ -5947,7 +6705,7 @@
       injectStyles();
       var items = collectCurrentPage().slice(0, 3);
       var lines = items.map(function (it, i) {
-        return '卡片' + (i + 1) + ' 解析結果：觀看=' + it.views + ' 愛心=' + it.hearts;
+        return tf('卡片{n} 解析結果：觀看={views} 愛心={hearts}', { n: i + 1, views: it.views, hearts: it.hearts });
       });
       var anchors = document.querySelectorAll('a[href*="/videos/"]');
       var seen = {};
@@ -5960,23 +6718,23 @@
         shown++;
         var c = findCardContainer(a);
         var ps = c.querySelectorAll('p');
-        lines.push('卡片' + shown + ' p 元素數=' + ps.length);
+        lines.push(tf('卡片{n} p 元素數={count}', { n: shown, count: ps.length }));
         ps.forEach(function (pp, pi) {
           var kids = [];
           Array.prototype.forEach.call(pp.children, function (ch) {
             kids.push((ch.textContent || '').trim().replace(/\d/g, '#'));
           });
-          lines.push('  p' + pi + ' 子元素：[' + kids.join(' | ') + ']');
+          lines.push(tf('  p{n} 子元素：[{kids}]', { n: pi, kids: kids.join(' | ') }));
         });
-        lines.push('  卡片文字（遮罩）：' +
-          (c.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160).replace(/\d/g, '#'));
+        lines.push(tf('  卡片文字（遮罩）：{text}',
+          { text: (c.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160).replace(/\d/g, '#') }));
       });
       var back = el('div', 'jfp-modal-back');
       var modal = el('div', 'jfp-modal');
-      modal.innerHTML = '<h2>計數解析診斷</h2><div class="jfp-diag" style="display:block"></div>' +
+      modal.innerHTML = '<h2>' + t('計數解析診斷') + '</h2><div class="jfp-diag" style="display:block"></div>' +
         '<div class="jfp-row"></div>';
       modal.querySelector('.jfp-diag').textContent = lines.join('\n');
-      var closeBtn = el('button', 'jfp-btn primary', '關閉');
+      var closeBtn = el('button', 'jfp-btn primary', t('關閉'));
       closeBtn.addEventListener('click', function () { back.remove(); });
       modal.querySelector('.jfp-row').appendChild(closeBtn);
       back.appendChild(modal);
@@ -6009,7 +6767,7 @@
           var thumb = extractThumb(c, a);
           if (thumb) {
             thumbPattern = maskUrl(thumb);
-            derivedPattern = maskUrl(derivePreviewUrl(thumb) || '（無法推導）');
+            derivedPattern = maskUrl(derivePreviewUrl(thumb) || t('（無法推導）'));
           }
         }
         c.querySelectorAll('video,source,[data-preview],[data-video]').forEach(function (n) {
@@ -6021,19 +6779,21 @@
         });
       });
       var lines = [
-        '本頁卡片：' + cards + ' 張，DOM 直接帶預覽網址：' + withPreview + ' 張',
-        '封面網址型態（遮罩）：' + (thumbPattern || '（未抓到）'),
-        '推導預覽型態（遮罩）：' + (derivedPattern || '（無）'),
-        'DOM 預覽候選型態：',
-        Object.keys(patterns).slice(0, 8).join('\n') || '（無，預覽可能是 hover 時才由站方 JS 注入；先在原站卡片上停留滑鼠播一次預覽，再按本按鈕）',
-        '已快取預覽：' + Object.keys(getPreviews()).length + ' 部'
+        tf('本頁卡片：{cards} 張，DOM 直接帶預覽網址：{withPreview} 張',
+          { cards: cards, withPreview: withPreview }),
+        tf('封面網址型態（遮罩）：{pattern}', { pattern: thumbPattern || t('（未抓到）') }),
+        tf('推導預覽型態（遮罩）：{pattern}', { pattern: derivedPattern || t('（無）') }),
+        t('DOM 預覽候選型態：'),
+        Object.keys(patterns).slice(0, 8).join('\n') ||
+          t('（無，預覽可能是 hover 時才由站方 JS 注入；先在原站卡片上停留滑鼠播一次預覽，再按本按鈕）'),
+        tf('已快取預覽：{n} 部', { n: Object.keys(getPreviews()).length })
       ];
       var back = el('div', 'jfp-modal-back');
       var modal = el('div', 'jfp-modal');
-      modal.innerHTML = '<h2>預覽格式偵測</h2><div class="jfp-diag" style="display:block"></div>' +
+      modal.innerHTML = '<h2>' + t('預覽格式偵測') + '</h2><div class="jfp-diag" style="display:block"></div>' +
         '<div class="jfp-row"></div>';
       modal.querySelector('.jfp-diag').textContent = lines.join('\n');
-      var closeBtn = el('button', 'jfp-btn primary', '關閉');
+      var closeBtn = el('button', 'jfp-btn primary', t('關閉'));
       closeBtn.addEventListener('click', function () { back.remove(); });
       modal.querySelector('.jfp-row').appendChild(closeBtn);
       back.appendChild(modal);
@@ -6042,12 +6802,13 @@
     function clearLocalData() {
       var itemCount = getItems().length;
       var ratingCount = Object.keys(getRatings()).length;
-      if (!confirm('第一次確認：將清除本機資料（收藏快取 ' + itemCount +
-        ' 部、喜愛等級 ' + ratingCount + ' 筆、資料夾、女優/標籤資料、隨機佇列）。\n' +
-        'GM 儲存與 localStorage 副本都會清除，自動備份檔案連結一併移除。站方收藏不受影響；未匯出的喜愛等級與手動歸類將無法復原。')) return;
-      var typed = prompt('第二次確認：這是不可復原的操作。\n請輸入「清除」兩個字後按確定，才會真的刪除。');
-      if (typed !== '清除') {
-        toast('已取消清除，本機資料未更動。');
+      if (!confirm(tf('第一次確認：將清除本機資料（收藏快取 {items} 部、喜愛等級 {ratings} 筆、資料夾、女優/標籤資料、隨機佇列）。\nGM 儲存與 localStorage 副本都會清除，自動備份檔案連結一併移除。站方收藏不受影響；未匯出的喜愛等級與手動歸類將無法復原。',
+        { items: itemCount, ratings: ratingCount }))) return;
+      var clearWord = t('清除確認字');
+      var typed = prompt(tf('第二次確認：這是不可復原的操作。\n請輸入「{word}」後按確定，才會真的刪除。',
+        { word: clearWord }));
+      if (typed !== clearWord && typed !== '清除') {
+        toast(t('已取消清除，本機資料未更動。'));
         return;
       }
       // localStorage 與 GM 鏡像兩邊一起清，否則鏡像會把資料留下來
@@ -6063,7 +6824,7 @@
         if (pageWindow().indexedDB) pageWindow().indexedDB.deleteDatabase('jfp-backup');
       } catch (e) {}
       refreshToolbar();
-      alert('本機資料已清除。');
+      alert(t('本機資料已清除。'));
     }
     var moreWrap = el('div', 'jfp-dd-wrap');
     var moreBtn = scanButton('更多工具 ▾', '', function (ev) {
@@ -6119,14 +6880,14 @@
         if (url) cachePreview(slug, url);
       }, 450);
     });
-    setTimeout(function () { scheduleBackupCheck('資料有變更尚未備份'); }, 2500);
+    setTimeout(function () { scheduleBackupCheck(t('資料有變更尚未備份')); }, 2500);
     setTimeout(function () {
       syncNewFavourites(function (added, err) {
         if (added) {
-          toast('已同步 ' + added + ' 部新收藏到本機清單');
-          maybeRemindBackup('同步了 ' + added + ' 部新收藏');
+          toast(tf('已同步 {n} 部新收藏到本機清單', { n: added }));
+          maybeRemindBackup(tf('同步了 {n} 部新收藏', { n: added }));
         }
-        else if (err && err.rateLimited) toast('站方限流中，同步已停止，等恢復後再試');
+        else if (err && err.rateLimited) toast(t('站方限流中，同步已停止，等恢復後再試'));
       });
     }, 1000);
     var existing = getItems();
@@ -6134,7 +6895,7 @@
       setRaw('jfp_auto_repair_1224', '1');
       setTimeout(function () {
         var ui = openScanModal();
-        ui.status.textContent = '偵測到舊版錯誤計數（觀看數幾乎全小於 1,000），自動重新掃描修復中…';
+        ui.status.textContent = t('偵測到舊版錯誤計數（觀看數幾乎全小於 1,000），自動重新掃描修復中…');
         runScan(ui, true);
       }, 600);
     }

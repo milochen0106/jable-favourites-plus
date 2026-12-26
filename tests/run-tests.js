@@ -467,8 +467,9 @@ console.log('Storage migration tests passed.');
     url: 'https://jable.tv/videos/abc-001/', thumb: 'https://assets-cdn.jable.tv/x.jpg',
     duration: '1:00:00', views: 1, hearts: 2, order: 0 }];
   const plain = Buffer.from(s.buildXLSX(items, {})).toString('utf8');
-  assert.ok(plain.includes('<v>開啟</v>')); // cached hyperlink text
-  assert.ok(plain.includes('<v>圖片</v>'));
+  // cached hyperlink text (language-dependent since i18n phase 2)
+  assert.ok(plain.includes('<v>開啟</v>') || plain.includes('<v>Open</v>'));
+  assert.ok(plain.includes('<v>圖片</v>') || plain.includes('<v>Image</v>'));
   assert.ok(plain.includes('_xlfn.IMAGE')); // no embedded images -> IMAGE formula kept
   assert.ok(plain.includes('fullCalcOnLoad'));
   const withImg = Buffer.from(s.buildXLSX(items, {},
@@ -477,20 +478,33 @@ console.log('Storage migration tests passed.');
   console.log('XLSX hyperlink/image tests passed.');
 })();
 
-// --- i18n phase 1: every t()/tf() key in source has en + zh-CN entries ---
+// --- i18n: every t()/tf() key, scanButton label and BUTTON_TIPS text has
+//     both en and zh-CN dictionary entries (phase 1 + phase 2) ---
 (function () {
   const fs = require('fs');
   const src = fs.readFileSync(require('path').join(__dirname, '..',
     'jable-favourites-plus.user.js'), 'utf8');
   const keys = new Set();
-  for (const m of src.matchAll(/\btf?\("([^"]*[\u4e00-\u9fff][^"]*)"\)/g)) keys.add(m[1]);
-  for (const m of src.matchAll(/\btf?\('([^']*[\u4e00-\u9fff][^']*)'\)/g)) keys.add(m[1]);
-  assert.ok(keys.size > 100, 'expected >100 i18n keys, got ' + keys.size);
-  const missing = [...keys].filter(k =>
-    !src.includes(JSON.stringify(k) + ':'));
+  const unescape = k => JSON.parse('"' + k.replace(/"/g, '\\"') + '"');
+  for (const m of src.matchAll(/\btf?\("([^"]*[\u4e00-\u9fff][^"]*)"/g)) keys.add(unescape(m[1]));
+  for (const m of src.matchAll(/\btf?\('([^']*[\u4e00-\u9fff][^']*)'/g)) keys.add(unescape(m[1]));
+  // scanButton labels are translated inside scanButton via t(label)
+  for (const m of src.matchAll(/scanButton\('([^']*[\u4e00-\u9fff][^']*)'/g)) keys.add(m[1]);
+  // BUTTON_TIPS values are translated in applyButtonTip via t(tip)
+  const tipsBlock = src.slice(src.indexOf('var BUTTON_TIPS'),
+    src.indexOf('function applyButtonTip'));
+  for (const m of tipsBlock.matchAll(/:\s*'([^']*[\u4e00-\u9fff][^']*)'/g)) keys.add(m[1]);
+  assert.ok(keys.size > 400, 'expected >400 i18n keys, got ' + keys.size);
+  // Exempt: star labels are identical in zh-CN (星), en entry only.
+  const exempt = new Set(['1 星', '2 星', '3 星', '4 星', '5 星']);
+  const missing = [...keys].filter(k => {
+    const needle = JSON.stringify(k) + ':';
+    const count = src.split(needle).length - 1;
+    return exempt.has(k) ? count < 1 : count < 2;
+  });
   assert.deepStrictEqual(missing, [],
-    'i18n keys missing dictionary entries: ' + missing.join(' | '));
-  console.log('i18n coverage tests passed (' + keys.size + ' keys).');
+    'i18n keys missing en/zh-CN entries: ' + missing.join(' | '));
+  console.log('i18n coverage tests passed (' + keys.size + ' keys, en+zh-CN).');
 })();
 
 // toast timers from mock tests would otherwise hold the process ~4s
