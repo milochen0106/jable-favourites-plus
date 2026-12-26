@@ -214,6 +214,7 @@ console.log('Storage migration tests passed.');
       querySelector: () => null, setAttribute: () => {},
       addEventListener: () => {}, remove: () => {}
     }),
+    head: { appendChild: () => {} },
     body: { appendChild: () => {}, style: {} }
   };
   global.window = { addEventListener: () => {}, innerWidth: 1280 };
@@ -289,3 +290,84 @@ console.log('Storage migration tests passed.');
   assert.strictEqual(s.saveJSON('jfp_ratings_v1', { a: 5 }), true);
   console.log('GM failure abort tests passed.');
 })();
+
+// --- Phase B: switch read source to GM, mirror local, self-heal, rollback ---
+(function () {
+  const local = new Map();
+  const gm = new Map();
+  let localFail = false;
+  global.localStorage = {
+    getItem: k => (local.has(k) ? local.get(k) : null),
+    setItem: (k, v) => {
+      if (localFail && k !== 'jfp_storage_state_v1') throw new Error('quota');
+      local.set(k, String(v));
+    },
+    removeItem: k => local.delete(k)
+  };
+  global.GM_setValue = (k, v) => gm.set(k, String(v));
+  global.GM_getValue = (k, d) => (gm.has(k) ? gm.get(k) : d);
+  global.GM_deleteValue = k => gm.delete(k);
+  global.GM_listValues = () => Array.from(gm.keys());
+  delete require.cache[require.resolve('../jable-favourites-plus.user.js')];
+  const s = require('../jable-favourites-plus.user.js');
+
+  local.set('jfp_dataset_v1', JSON.stringify({ items: bigItems, total: 2241, complete: true }));
+  local.set('jfp_ratings_v1', JSON.stringify({ 'synth-1': 5 }));
+
+  // switch before dual-write must refuse
+  assert.strictEqual(s.switchReadToGM().ok, false);
+  assert.strictEqual(s.enableDualWrite().ok, true);
+  assert.strictEqual(s.readFromGM(), false);
+
+  const switched = s.switchReadToGM();
+  assert.strictEqual(switched.ok, true);
+  assert.strictEqual(switched.items, 2241);
+  assert.strictEqual(s.readFromGM(), true);
+  // phase stays 'dual' so v1.25.0 rollback still dual-writes
+  assert.strictEqual(s.dualWriteEnabled(), true);
+  const state = JSON.parse(local.get('jfp_storage_state_v1'));
+  assert.strictEqual(state.phase, 'dual');
+  assert.strictEqual(state.readSource, 'gm');
+  assert.strictEqual(gm.get('jfp_storage_state_v1'), local.get('jfp_storage_state_v1'));
+
+  // reads now come from GM even if local mirror differs
+  local.set('jfp_ratings_v1', '{"stale":1}');
+  assert.deepStrictEqual(s.loadJSON('jfp_ratings_v1', {}), { 'synth-1': 5 });
+
+  // writes go to GM and mirror back to local
+  assert.strictEqual(s.saveJSON('jfp_ratings_v1', { 'synth-1': 5, 'synth-3': 2 }), true);
+  assert.strictEqual(gm.get('jfp_ratings_v1'), local.get('jfp_ratings_v1'));
+  s.setRaw('jfp_cols', '3');
+  assert.strictEqual(gm.get('jfp_cols'), '3');
+  assert.strictEqual(local.get('jfp_cols'), '3');
+  assert.strictEqual(s.getRaw('jfp_cols'), '3');
+
+  // local mirror quota failure no longer fails the save (GM is truth)
+  localFail = true;
+  assert.strictEqual(s.saveJSON('jfp_ratings_v1', { 'synth-1': 4 }), true);
+  assert.deepStrictEqual(JSON.parse(gm.get('jfp_ratings_v1')), { 'synth-1': 4 });
+  localFail = false;
+  // resync mirror from GM
+  assert.strictEqual(s.copyGMToLocalAndVerify().ok, true);
+  assert.strictEqual(local.get('jfp_ratings_v1'), gm.get('jfp_ratings_v1'));
+
+  // GM key missing -> self-heal from local mirror
+  gm.delete('jfp_cols');
+  assert.strictEqual(s.getRaw('jfp_cols'), '3');
+  assert.strictEqual(gm.get('jfp_cols'), '3');
+
+  // GM corrupt -> fall back to local copy and repair GM
+  gm.set('jfp_ratings_v1', '{corrupt');
+  assert.deepStrictEqual(s.loadJSON('jfp_ratings_v1', {}), { 'synth-1': 4 });
+  assert.strictEqual(gm.get('jfp_ratings_v1'), local.get('jfp_ratings_v1'));
+
+  // removal clears both
+  s.removeRaw('jfp_cols');
+  assert.strictEqual(gm.has('jfp_cols'), false);
+  assert.strictEqual(local.has('jfp_cols'), false);
+
+  console.log('Phase B mock tests passed.');
+})();
+
+// toast timers from mock tests would otherwise hold the process ~4s
+process.exit(0);
