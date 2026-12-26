@@ -14,13 +14,13 @@
 
 ## 截图
 
-![新界面](docs/screenshots/overlay.png)
+![新界面](docs/screenshots/overlay.zh-CN.png)
 
-![收藏页工具列](docs/screenshots/toolbar.png)
+![收藏页工具列](docs/screenshots/toolbar.zh-CN.png)
 
 | 工具菜单 | 排序菜单 | 视频页随机面板 |
 |---|---|---|
-| ![工具菜单](docs/screenshots/tools-menu.png) | ![排序菜单](docs/screenshots/sort-menu.png) | ![随机面板](docs/screenshots/float-panel.png) |
+| ![工具菜单](docs/screenshots/tools-menu.zh-CN.png) | ![排序菜单](docs/screenshots/sort-menu.zh-CN.png) | ![随机面板](docs/screenshots/float-panel.zh-CN.png) |
 
 ## 功能
 

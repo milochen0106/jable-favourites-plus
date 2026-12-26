@@ -14,13 +14,13 @@ Jable 会員のお気に入りに、サイト側にない整理機能を追加�
 
 ## スクリーンショット
 
-![新しい画面](docs/screenshots/overlay.png)
+![新しい画面](docs/screenshots/overlay.ja.png)
 
-![お気に入りページツールバー](docs/screenshots/toolbar.png)
+![お気に入りページツールバー](docs/screenshots/toolbar.ja.png)
 
 | ツールメニュー | 並び替えメニュー | 動画ページのランダムパネル |
 |---|---|---|
-| ![ツールメニュー](docs/screenshots/tools-menu.png) | ![並び替えメニュー](docs/screenshots/sort-menu.png) | ![ランダムパネル](docs/screenshots/float-panel.png) |
+| ![ツールメニュー](docs/screenshots/tools-menu.ja.png) | ![並び替えメニュー](docs/screenshots/sort-menu.ja.png) | ![ランダムパネル](docs/screenshots/float-panel.ja.png) |
 
 ## 機能
 

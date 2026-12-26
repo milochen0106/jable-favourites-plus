@@ -14,13 +14,13 @@ Adds the collection-management features Jable doesn't have: **full favourites sc
 
 ## Screenshots
 
-![Overlay](docs/screenshots/overlay.png)
+![Overlay](docs/screenshots/overlay.en.png)
 
-![Favourites toolbar](docs/screenshots/toolbar.png)
+![Favourites toolbar](docs/screenshots/toolbar.en.png)
 
 | Tools menu | Sort menu | Random panel on video page |
 |---|---|---|
-| ![Tools menu](docs/screenshots/tools-menu.png) | ![Sort menu](docs/screenshots/sort-menu.png) | ![Random panel](docs/screenshots/float-panel.png) |
+| ![Tools menu](docs/screenshots/tools-menu.en.png) | ![Sort menu](docs/screenshots/sort-menu.en.png) | ![Random panel](docs/screenshots/float-panel.en.png) |
 
 ## Features
 
