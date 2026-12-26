@@ -90,3 +90,9 @@ const modelDoc = {
   querySelectorAll: function () { return []; }
 };
 assert.strictEqual(m.extractModelName(modelDoc).picked.name, '田中寧寧');
+
+// import url validation
+assert.ok(m.validateImportData({ items: [{ slug: 'abc', url: 'javascript:alert(1)' }] }));
+assert.strictEqual(
+  m.validateImportData({ items: [{ slug: 'abc', url: 'https://jable.tv/videos/abc/' }] }),
+  null);

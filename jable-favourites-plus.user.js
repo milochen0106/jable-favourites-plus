@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.22.2
+// @version      1.22.3
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.22.2';
+    GM_info.script.version) || '1.22.3';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -531,6 +531,11 @@
         if (!it || typeof it !== 'object' ||
             typeof it.slug !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(it.slug)) {
           return 'items 第 ' + (i + 1) + ' 筆 slug 格式錯誤';
+        }
+        if (it.url !== undefined &&
+            (typeof it.url !== 'string' ||
+             !/^https:\/\/(www\.)?jable\.tv\/videos\//.test(it.url))) {
+          return 'items 第 ' + (i + 1) + ' 筆 url 不是站方影片網址';
         }
         if (it.title !== undefined &&
             (typeof it.title !== 'string' || it.title.length > 500)) {
@@ -1996,6 +2001,12 @@
         finishScanUI(ui, '已取消掃描，checkpoint 保留 ' + items.length + ' 部（下次可從第 ' + (err.page || page) + ' 頁續跑）。', null);
         return true;
       }
+      if (fetched === 0 && err && err.fatal) {
+        // 限流/登入問題：全停，不退回點頁碼模式繼續打站方
+        finishScanUI(ui, '掃描已停止：' + (err.message || '站方拒絕請求'),
+          '請等站方恢復或重新整理確認登入後再掃描。既有清單未更動。');
+        return true;
+      }
       if (fetched === 0 && !(err && err.stalled)) {
         // 第一頁直抓就失敗：不動 checkpoint，退回點頁碼模式
         return false;
@@ -2206,8 +2217,13 @@
   async function syncNewFavourites(onDone, force) {
     var ds = getDataset();
     var lastSyncAt = parseInt(localStorage.getItem('jfp_sync_last_at') || '0', 10) || 0;
-    if (!ds || !Array.isArray(ds.items) || !ds.items.length || syncRunning ||
-        (!force && Date.now() - lastSyncAt < 6 * 3600 * 1000)) {
+    if (!ds || !Array.isArray(ds.items) || !ds.items.length) {
+      if (onDone) {
+        onDone(0, force ? { message: '尚無本機清單，請先「掃描全部收藏並匯出」' } : null);
+      }
+      return;
+    }
+    if (syncRunning || (!force && Date.now() - lastSyncAt < 6 * 3600 * 1000)) {
       if (onDone) onDone(0, null);
       return;
     }
@@ -2218,7 +2234,7 @@
     var fresh = [];
     var error = null;
     try {
-      for (var page = 1; page <= 20; page++) {
+      for (var page = 1; page <= 500; page++) {
         var pageItems = await fetchFavouritesPage(page);
         var overlap = false;
         pageItems.forEach(function (it) {
@@ -2226,6 +2242,10 @@
           else if (!fresh.some(function (f) { return f.slug === it.slug; })) fresh.push(it);
         });
         if (overlap || pageItems.length < 24) break;
+        if (page === 500) {
+          error = { message: '新收藏超過同步上限（500 頁），請改用重新掃描全部' };
+          break;
+        }
         await sleep(900 + Math.random() * 400);
       }
     } catch (err) {
@@ -2318,6 +2338,7 @@
       chosen = poolSlugs[slug];
       queue.remaining = remaining;
       queue.scopeKey = key;
+      queue.poolSlugs = pool.map(function (it) { return it.slug; });
     }
 
     queue.mode = mode;
@@ -2326,6 +2347,19 @@
     return { item: chosen, remaining: queue.remaining ? queue.remaining.length : null };
   }
 
+  function scopedPool() {
+    var q = getQueue();
+    var items = getItems();
+    if (q.poolSlugs && q.poolSlugs.length &&
+        q.poolSlugs.length < items.length) {
+      var bySlug = {};
+      items.forEach(function (it) { bySlug[it.slug] = it; });
+      var pool = q.poolSlugs.map(function (slug) { return bySlug[slug]; })
+        .filter(Boolean);
+      if (pool.length) return pool;
+    }
+    return items;
+  }
   function randomNavigate(pool, mode) {
     if (!pool.length) {
       alert('沒有可隨機播放的收藏。請先掃描全部收藏，或放寬目前篩選範圍。');
@@ -3222,7 +3256,7 @@
       (failures ? '；' + failures + ' 位解析不到姓名（維持未解析）' : '') +
       (remain ? '；尚有 ' + remain + ' 位未解析。' : '；全部女優名稱已解析。') +
       (failureDiag.length
-        ? '\n失敗明細（截圖給我）：\n' + failureDiag.join('\n')
+        ? '\n失敗明細（可貼到 GitHub Issues）：\n' + failureDiag.join('\n')
         : ''));
     status.style.whiteSpace = 'pre-wrap';
   }
@@ -3548,7 +3582,7 @@
       '共 ' + targets.length + ' 部：找回有效女優名 ' + recovered + ' 部、仍無 ' +
       stillNone + ' 部' + (dead ? '、頁面不存在 ' + dead + ' 部已標記' : '') +
       (failures ? '、失敗 ' + failures + ' 部' : '') + '。' +
-      (stillNone && diagSample ? '\n' + diagSample + '截圖給我，我照結構修解析。' : '') +
+      (stillNone && diagSample ? '\n' + diagSample + '請把這段貼到 GitHub Issues，我照結構修解析。' : '') +
       (collectInvalidActresses(meta).list.length
         ? '\n另有 ' + collectInvalidActresses(meta).list.length +
           ' 位女優名未解析，按「修復女優名」處理。' : '');
@@ -3772,7 +3806,7 @@
             previewState.failCount++;
             if (previewState.failCount >= 3 && !previewState.deriveDisabled) {
               previewState.deriveDisabled = true;
-              toast('預覽網址推導連續失敗，已停用。請回收藏頁按工具列「偵測預覽格式」截圖給我，我照真實結構修。');
+              toast('預覽網址推導連續失敗，已停用。請回收藏頁按工具列「偵測預覽格式」，把結果貼到 GitHub Issues，我照真實結構修。');
             }
           }
         });
@@ -4347,7 +4381,7 @@
         }
         await sleep(1500);
       }
-      lines.push('判讀：新標籤每部約 5–25 個＝正確；若仍破百＝解析還沒修好，先別全量重抓，截圖給我。');
+      lines.push('判讀：新標籤每部約 5–25 個＝正確；若仍破百＝解析還沒修好，先別全量重抓，把這段貼到 GitHub Issues。');
       alert(lines.join('\n'));
     }
     var toolsMenu = overlay.querySelector('.jfp-tools-menu');
@@ -4442,7 +4476,27 @@
           if (data.meta) {
             var curM = getMeta();
             Object.keys(data.meta).forEach(function (slug) {
-              if (!curM[slug]) curM[slug] = data.meta[slug];
+              var incoming = data.meta[slug] || {};
+              var cur = curM[slug];
+              if (!cur) { curM[slug] = incoming; return; }
+              // 合併而非略過：手動歸類兩邊都保留，站方資料以本機為準
+              var mergedMeta = Object.assign({}, incoming, cur);
+              ['manualTags', 'removedTags', 'removedActressIds'].forEach(function (k) {
+                var union = (cur[k] || []).slice();
+                (incoming[k] || []).forEach(function (v) {
+                  if (union.indexOf(v) === -1) union.push(v);
+                });
+                if (union.length) mergedMeta[k] = union;
+              });
+              var curManual = (cur.actresses || []).filter(function (a) { return a && a.manual; });
+              var incManual = (incoming.actresses || []).filter(function (a) { return a && a.manual; });
+              if (incManual.length && !curManual.length) {
+                mergedMeta.actresses = (cur.actresses || []).concat(incManual);
+              }
+              if ((!cur.tags || !cur.tags.length) && incoming.tags) {
+                mergedMeta.tags = incoming.tags;
+              }
+              curM[slug] = mergedMeta;
             });
             saveMeta(curM);
           }
@@ -4471,6 +4525,9 @@
       document.removeEventListener('click', onDocClick);
     }
     function onKey(ev) {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (document.querySelector('.jfp-modal-back') &&
+          ev.key !== 'Escape') return;
       var typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
       var tagPanel = overlay.querySelector('.jfp-tag-panel');
       var actressPanel = overlay.querySelector('.jfp-actress-panel');
@@ -4661,6 +4718,9 @@
       localStorage.removeItem('jfp_sync_last_at');
       localStorage.removeItem('jfp_overlay_state_v1');
           localStorage.removeItem('jfp_backup_state_v1');
+          localStorage.removeItem(KEYS.scanCheckpoint);
+          localStorage.removeItem('jfp_cols');
+          localStorage.removeItem('jfp_auto_repair_161');
       localStorage.removeItem('jfp_previews_v1');
       jsonCache = {};
       modelNameCache = null;
@@ -4758,7 +4818,7 @@
     panel.appendChild(backRow);
     var row = el('div', 'jfp-row');
     row.appendChild(scanButton('下一部隨機', '', function () {
-      randomNavigate(getItems(), getQueue().mode || 'shuffle');
+      randomNavigate(scopedPool(), getQueue().mode || 'shuffle');
     }));
     row.appendChild(scanButton('上一部', '', previousFromHistory));
     panel.appendChild(row);
@@ -4779,7 +4839,7 @@
       if (video.dataset.jfpBound) return;
       video.dataset.jfpBound = '1';
       video.addEventListener('ended', function () {
-        if (getQueue().autoNext) randomNavigate(getItems(), getQueue().mode || 'shuffle');
+        if (getQueue().autoNext) randomNavigate(scopedPool(), getQueue().mode || 'shuffle');
       });
     }
     document.querySelectorAll('video').forEach(bindEnded);
