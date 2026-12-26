@@ -2,6 +2,10 @@
 
 本專案所有重要變更都記錄在此，格式依 Keep a Changelog 精神，版本號依 Semantic Versioning。
 
+## 1.32.0
+- 手機版分離：同 repo 新增 `jable-favourites-plus-mobile.user.js`（由 `build-mobile.js` 從主檔產生，程式碼相同、腳本身分獨立，資料與桌面版分開、靠 JSON 匯出／匯入互通）。
+- 窄螢幕版面（≤640px，桌面不受影響）：收藏頁工具列、新介面篩選列與動作列改單排橫向捲動，不再多排擋影片；meta 說明最多兩行；卡片預設 2 欄（欄數選單新增 2 欄，手機最多 3 欄），卡片工具鈕單排橫移；下拉面板改 fixed 定位不被捲動列裁切，捲動時自動收合。手機實機版面待驗證。
+
 ## 1.31.3
 - Safari Userscripts 相容：該 app 的 GM API 為非同步 Promise 版，先前會被誤判為同步 GM 可用、讀到假資料；現在啟動時同步探測（只讀不寫、結果快取），非同步環境自動退回純 `localStorage`，讀取另加 thenable 防禦。Safari 未實機驗證，安裝方式與限制見 README。
 

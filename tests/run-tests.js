@@ -690,5 +690,28 @@ console.log('Storage migration tests passed.');
   console.log('Async GM (Safari Userscripts) fallback tests passed.');
 })();
 
+// --- Mobile build: separate identity, identical code, mobile layout CSS ---
+(function () {
+  const fs = require('fs');
+  const path = require('path');
+  const main = fs.readFileSync(
+    path.join(__dirname, '..', 'jable-favourites-plus.user.js'), 'utf8');
+  const mobile = fs.readFileSync(
+    path.join(__dirname, '..', 'jable-favourites-plus-mobile.user.js'), 'utf8');
+  // code after the metadata block must be byte-identical (run build-mobile.js)
+  const body = s => s.slice(s.indexOf('// ==/UserScript=='));
+  assert.strictEqual(body(mobile), body(main),
+    'mobile code must match main; re-run node build-mobile.js');
+  assert.ok(mobile.includes('@namespace    https://github.com/milochen0106/jable-favourites-plus-mobile'));
+  assert.ok(mobile.includes('@updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus-mobile.user.js'));
+  assert.ok(mobile.includes('Jable Favourites Plus Mobile'));
+  const vMain = main.match(/\/\/ @version\s+(\S+)/)[1];
+  const vMobile = mobile.match(/\/\/ @version\s+(\S+)/)[1];
+  assert.strictEqual(vMobile, vMain, 'mobile version must match main');
+  assert.ok(main.includes('@media(max-width:640px)'),
+    'mobile layout media query must exist');
+  console.log('Mobile build tests passed.');
+})();
+
 // toast timers from mock tests would otherwise hold the process ~4s
 process.exit(0);

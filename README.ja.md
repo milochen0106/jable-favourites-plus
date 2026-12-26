@@ -42,6 +42,18 @@ Jable 会員のお気に入りに、サイト側にない整理機能を追加�
 
 **Safari（iOS／macOS）**：App Store の Userscripts アプリをインストールし、アプリ内で raw リンク `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js` からスクリプトを追加して、jable.tv での実行を許可してください。その環境の GM ストレージは非同期のため、ツールは自動的に `localStorage` にフォールバックします（容量が小さく、サイトデータ削除で失われるため、定期的に JSON バックアップをエクスポートしてください）。自動バックアップのファイルモードも未対応です。Safari は実機未検証です。
 
+**モバイル版**：同じ repo に [`jable-favourites-plus-mobile.user.js`](jable-favourites-plus-mobile.user.js)（raw リンク `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus-mobile.user.js`）もあります。狭い画面（≤640px）ではツールバー・フィルター行・アクション行が横スクロールの1行になり、カードは既定2列で、動画をできるだけ隠しません。本体ファイルにも同じ狭画面レイアウトがあります。モバイル版は独立スクリプトで**データはデスクトップ版と分離**しており、デスクトップで JSON をエクスポートし、モバイルの「インポート／エクスポート → JSON をインポート」で移行します（逆も同様）。
+
+iOS Safari へのインストール手順：
+
+1. App Store から Userscripts アプリをインストールします。
+2. 「設定 → アプリ → Safari → 機能拡張」を開き、Userscripts をオンにします。
+3. モバイル版ファイル `jable-favourites-plus-mobile.user.js`（上の raw リンク）をダウンロードして「ファイル」アプリに保存し、「この iPhone 内 → Userscripts」フォルダへ移動します。
+4. Safari で jable.tv を開いてログインし、お気に入りページへ進みます。アドレスバーの ᴀA → Userscripts をタップし、スクリプトが有効で jable.tv での実行が許可されていることを確認します。
+5. お気に入りページを再読み込みし、ツールバーが表示されればインストール成功です。
+
+Android：**実機未検証**です。理論上は userscript 対応ブラウザ（例：Firefox for Android＋Tampermonkey）に同じモバイル版ファイルをインストールでき、レイアウトも同じ狭画面の横スクロール設計ですが、未テストのため動作は保証しません。
+
 ## プライバシーとリクエスト動作
 
 - すべてのデータ（お気に入り一覧、評価、フォルダ、女優／タグキャッシュ）はあなたのブラウザ内にのみ保存され、第三者のサーバーへ送信されることはありません。ストレージ移行3段階（v1.25.0 二重書き込み → v1.26.0 読み取り切替 → v1.27.0 旧コピー削除）の完了後は、データは Tampermonkey ストレージ（`GM_setValue`、サイト側スクリプトからは読めず、`localStorage` の容量制限も受けません）にのみ保存されます。「ツール→ストレージ診断」で各キーの状態確認や `localStorage` ミラーの復元ができます。
@@ -65,7 +77,7 @@ node --check jable-favourites-plus.user.js   # 構文チェック
 node tests/run-tests.js                      # 純粋関数の合成テスト
 ```
 
-単一の userscript ファイルで配布（`jable-favourites-plus.user.js`）、ビルド手順はありません。貢献前に [CONTRIBUTING.md](CONTRIBUTING.md) を読み、セキュリティ問題は [SECURITY.md](SECURITY.md) を参照してください。
+本体 `jable-favourites-plus.user.js` が唯一のソースで、モバイル版 `jable-favourites-plus-mobile.user.js` は `node build-mobile.js` で生成します（識別情報と更新 URL のみ変更）。本体を編集したら再実行し、モバイル版を手で編集しないでください。貢献前に [CONTRIBUTING.md](CONTRIBUTING.md) を読み、セキュリティ問題は [SECURITY.md](SECURITY.md) を参照してください。
 
 ## ライセンス
 

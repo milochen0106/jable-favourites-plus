@@ -42,6 +42,18 @@
 
 **Safari（iOS／macOS）**：安装 App Store 的 Userscripts app，在 app 内以 raw 链接 `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js` 新增脚本，并允许它在 jable.tv 执行。该环境的 GM 储存为非同步，工具会自动退回 `localStorage`（容量较小、清除网站数据会遗失，请定期导出 JSON 备份），自动备份的档案模式也不支援。Safari 未实机验证。
 
+**手机版**：同 repo 另有 [`jable-favourites-plus-mobile.user.js`](jable-favourites-plus-mobile.user.js)（raw 链接 `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus-mobile.user.js`）。窄屏（≤640px）工具列、筛选列与动作列改单排横向滚动，卡片预设 2 栏，尽量不挡影片；主档在窄屏也有相同版面。手机版是独立脚本，**数据与桌面版分开**，互通靠桌面导出 JSON、手机「导入／导出 → 导入 JSON」（反之亦然）。
+
+iOS Safari 安装步骤：
+
+1. 从 App Store 安装 Userscripts app。
+2. 开「设置 → App → Safari → 扩展功能」，开启 Userscripts。
+3. 下载手机版档案 `jable-favourites-plus-mobile.user.js`（上方 raw 链接）存入「文件」app，移到「我的 iPhone → Userscripts」资料夹。
+4. 用 Safari 开 jable.tv、登入并进入收藏页，点网址列的 ᴀA → Userscripts，确认脚本已启用并允许它在 jable.tv 执行。
+5. 重新整理收藏页，工具列出现即安装成功。
+
+Android：**未实机验证**。理论上可用支援 userscript 的浏览器（例如 Firefox for Android＋Tampermonkey）安装同一个手机版档案，版面同为窄屏横移设计；但未经测试，不保证可用。
+
 ## 隐私与请求行为
 
 - 所有数据（收藏清单、评级、资料夹、女优／标签快取）只存在你的浏览器本机，不传送到任何第三方伺服器。储存迁移三阶段（v1.25.0 双写 → v1.26.0 切换读取 → v1.27.0 清除旧副本）完成后，数据只存 Tampermonkey 储存（`GM_setValue`，站方脚本读不到、不受 `localStorage` 配额限制）；可在「工具→储存诊断」查看各键状态或恢复 `localStorage` 镜像。
@@ -65,7 +77,7 @@ node --check jable-favourites-plus.user.js   # 语法检查
 node tests/run-tests.js                      # 纯函式合成测试
 ```
 
-单一 userscript 档案交付（`jable-favourites-plus.user.js`），无建置步骤。贡献前请读 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题见 [SECURITY.md](SECURITY.md)。
+主档 `jable-favourites-plus.user.js` 为唯一原始码；手机版 `jable-favourites-plus-mobile.user.js` 由 `node build-mobile.js` 产生（只改脚本身份与更新网址），改完主档记得重跑，不要手改手机版。贡献前请读 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题见 [SECURITY.md](SECURITY.md)。
 
 ## 授权
 
