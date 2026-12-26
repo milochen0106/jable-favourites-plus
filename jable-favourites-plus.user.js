@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.24.0
+// @version      1.24.1
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.24.0';
+    GM_info.script.version) || '1.24.1';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -1637,8 +1637,7 @@
       '.jfp-dd-wrap{position:relative;display:inline-block}',
       '.jfp-dd-btn{height:37px;box-sizing:border-box;white-space:nowrap;display:inline-flex;align-items:center;gap:8px}',
       '.jfp-dd-btn .jfp-dd-chevron{color:#9a9aa6;font-size:11px}',
-      '.jfp-dd-row{position:relative}' +
-      '.jfp-dd-row[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);background:#1d1d22;color:#eee;border:1px solid #3a3a42;border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.5;width:220px;white-space:normal;z-index:100001;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}' +
+      '.jfp-dd-tip{position:fixed;width:220px;background:#1d1d22;color:#eee;border:1px solid #3a3a42;border-radius:10px;padding:8px 11px;font-size:12px;line-height:1.55;z-index:100002;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.55);font-family:system-ui,-apple-system,"Microsoft JhengHei",sans-serif}' +
       '.jfp-dd-panel{position:absolute;top:calc(100% + 6px);left:0;min-width:190px;max-width:90vw;background:#17171d;border:1px solid #3a3a46;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:8px;z-index:7;max-height:360px;overflow:auto}',
       '.jfp-dd-panel.up{top:auto;bottom:calc(100% + 8px)}',
       '.jfp-dd-row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:none;padding:8px 10px;cursor:pointer;font-size:13.5px;color:#ececf1;border-radius:9px;box-sizing:border-box;white-space:nowrap}',
@@ -1869,7 +1868,20 @@
           (opt.value === select.value && opt.value !== '' ? ' selected' : ''),
           labelOf(opt));
         row.type = 'button';
-        if (opt.title) row.setAttribute('data-tip', opt.title);
+        if (opt.title) {
+          row.addEventListener('mouseenter', function () {
+            var tip = el('div', 'jfp-dd-tip', opt.title);
+            document.body.appendChild(tip);
+            var r = row.getBoundingClientRect();
+            tip.style.left = Math.min(r.right + 10,
+              window.innerWidth - 240) + 'px';
+            tip.style.top = Math.max(8, r.top + r.height / 2 - 30) + 'px';
+            row._jfpTip = tip;
+          });
+          row.addEventListener('mouseleave', function () {
+            if (row._jfpTip) { row._jfpTip.remove(); row._jfpTip = null; }
+          });
+        }
         row.addEventListener('click', function () {
           panel.style.display = 'none';
           select.value = opt.value;
@@ -1909,7 +1921,7 @@
   var BUTTON_TIPS = {
     '掃描全部收藏並匯出': '逐頁掃描全部收藏存到本機，完成後可匯出',
     '開啟新介面': '開啟收藏整理介面：搜尋、篩選、評級、分類',
-    '同步新收藏': '檢查站方有沒有新收藏，同步到本機清單',
+    '同步收藏': '同步站方新收藏；若本機比站方多，會提示檢查取消收藏',
     '隨機播放': '從本機收藏隨機抽一部播放',
     '更多工具': '診斷計數、偵測預覽格式、清除本機資料',
     '工具': '女優稽核、補抓標籤、修復女優名、備份設定',
@@ -4824,14 +4836,22 @@
       '</span><span class="jfp-count"></span>';
     bar.appendChild(scanButton('掃描全部收藏並匯出', 'primary', startScanFlow));
     bar.appendChild(scanButton('開啟新介面', 'accent', openOverlay));
-    bar.appendChild(scanButton('同步新收藏', '', function () {
-      toast('同步新收藏中…');
+    bar.appendChild(scanButton('同步收藏', '', function () {
+      toast('同步收藏中…');
       syncNewFavourites(function (added, err) {
-        if (err) toast('同步失敗：' + (err.message || err));
-        else {
-          toast(added ? '已同步 ' + added + ' 部新收藏' : '沒有新收藏，已是最新');
-          if (added) maybeRemindBackup('同步了 ' + added + ' 部新收藏');
+        if (err) { toast('同步失敗：' + (err.message || err)); return; }
+        if (added) maybeRemindBackup('同步了 ' + added + ' 部新收藏');
+        var siteTotal = detectTotal();
+        var localCount = getItems().length;
+        if (siteTotal && localCount > siteTotal) {
+          if (confirm('本機 ' + localCount + ' 部，站方 ' + siteTotal +
+              ' 部，本機多了 ' + (localCount - siteTotal) +
+              ' 部，可能是已取消收藏。\n要完整掃描比對、確認後移除嗎？')) {
+            checkUnfavourited(function () { refreshToolbar(); });
+            return;
+          }
         }
+        toast(added ? '已同步 ' + added + ' 部新收藏' : '沒有新收藏，已是最新');
       }, true);
     }));
     bar.appendChild(scanButton('隨機播放', '', function () {
