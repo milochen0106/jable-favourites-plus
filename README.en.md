@@ -1,3 +1,5 @@
+![Jable Favourites Plus](docs/banner.svg)
+
 # Jable Favourites Plus
 
 [![CI](https://github.com/milochen0106/jable-favourites-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/milochen0106/jable-favourites-plus/actions/workflows/ci.yml)
