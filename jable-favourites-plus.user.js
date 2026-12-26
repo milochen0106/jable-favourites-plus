@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.22.6
+// @version      1.23.0
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.22.6';
+    GM_info.script.version) || '1.23.0';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -878,7 +878,7 @@
   function pageWindow() {
     return (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
   }
-  function idbBackupHandle(mode, handle) {
+  function idbBackupHandle(mode, handle, key) {
     return new Promise(function (resolve, reject) {
       var req = pageWindow().indexedDB.open('jfp-backup', 1);
       req.onupgradeneeded = function () {
@@ -889,7 +889,8 @@
         var db = req.result;
         var tx = db.transaction('handles', mode === 'get' ? 'readonly' : 'readwrite');
         var store = tx.objectStore('handles');
-        var op = mode === 'get' ? store.get('file') : store.put(handle, 'file');
+        var op = mode === 'get' ? store.get(key || 'file')
+          : store.put(handle, key || 'file');
         op.onsuccess = function () { resolve(op.result || null); };
         op.onerror = function () { reject(op.error); };
       };
@@ -900,7 +901,32 @@
     var state0 = getBackupState();
     var downloadMode = state0.backupMode === 'download' ||
       (!state0.backupMode && !state0.fileName); // 舊版下載模式使用者
-    if (!downloadMode &&
+    if (state0.backupMode === 'directory' && pageWindow().indexedDB) {
+      var dir = await idbBackupHandle('get', null, 'dir');
+      if (!dir) return false;
+      var dperm = await dir.queryPermission({ mode: 'readwrite' });
+      if (dperm !== 'granted') {
+        dperm = await dir.requestPermission({ mode: 'readwrite' });
+      }
+      if (dperm !== 'granted') return false;
+      var fname = 'jable-favourites-backup-' + stamp() + '.json';
+      var fh = await dir.getFileHandle(fname, { create: true });
+      var dw = await fh.createWritable();
+      await dw.write(text);
+      await dw.close();
+      // 保留最近 7 份版本備份
+      var names = [];
+      for await (var entry of dir.values()) {
+        if (entry.kind === 'file' &&
+            /^jable-favourites-backup-\d{8}-\d{4}\.json$/.test(entry.name)) {
+          names.push(entry.name);
+        }
+      }
+      names.sort().reverse();
+      for (var ni = 7; ni < names.length; ni++) {
+        try { await dir.removeEntry(names[ni]); } catch (e) {}
+      }
+    } else if (!downloadMode &&
         pageWindow().showSaveFilePicker && pageWindow().indexedDB) {
       var handle = await idbBackupHandle('get');
       if (!handle) return false;
@@ -956,6 +982,27 @@
         try { await writeAutoBackup(); } catch (e2) { /* 下載模式不應失敗 */ }
         return true;
       }
+      return false;
+    }
+  }
+  async function chooseAutoBackupDir() {
+    if (!pageWindow().showDirectoryPicker) {
+      alert('此瀏覽器不支援選資料夾，請改用選檔案或自動下載模式。');
+      return false;
+    }
+    try {
+      var dir = await pageWindow().showDirectoryPicker({ mode: 'readwrite' });
+      await idbBackupHandle('put', dir, 'dir');
+      var state = getBackupState();
+      state.autoEnabled = true;
+      state.backupMode = 'directory';
+      state.fileName = dir.name + '（保留最近 7 份）';
+      saveBackupState(state);
+      await writeAutoBackup();
+      return true;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return false;
+      alert('設定資料夾備份失敗：' + ((e && e.message) || e));
       return false;
     }
   }
@@ -1044,7 +1091,8 @@
       '<div class="jfp-row">' +
       '<button class="jfp-btn primary jfp-bs-now">立即匯出 JSON</button>' +
       '<button class="jfp-btn jfp-bs-auto">' +
-      (state.autoEnabled ? '切換備份路徑' : '啟用自動備份（選路徑）') + '</button>' +
+      (state.autoEnabled ? '切換備份檔案' : '啟用自動備份（選檔案）') + '</button>' +
+      '<button class="jfp-btn jfp-bs-dir">選資料夾（保留 7 份版本）</button>' +
       (state.autoEnabled
         ? '<button class="jfp-btn danger jfp-bs-off">停用自動備份</button>' : '') +
       '<button class="jfp-btn jfp-bs-remind">' +
@@ -1059,6 +1107,12 @@
     modal.querySelector('.jfp-bs-auto').addEventListener('click', async function () {
       if (await chooseAutoBackupFile()) {
         toast('自動備份已啟用');
+        back.remove();
+      }
+    });
+    modal.querySelector('.jfp-bs-dir').addEventListener('click', async function () {
+      if (await chooseAutoBackupDir()) {
+        toast('資料夾版本備份已啟用，保留最近 7 份');
         back.remove();
       }
     });
