@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.22.3
+// @version      1.22.4
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.22.3';
+    GM_info.script.version) || '1.22.4';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -564,6 +564,59 @@
     }
     return null;
   }
+  function sanitizeImportedItems(items) {
+    return (items || []).map(function (it, i) {
+      var slug = String(it.slug || '').toLowerCase();
+      return Object.assign({}, it, {
+        slug: slug,
+        code: it.code || slug.toUpperCase(),
+        title: it.title || slug.toUpperCase(),
+        url: 'https://jable.tv/videos/' + slug + '/',
+        order: typeof it.order === 'number' ? it.order : i
+      });
+    });
+  }
+  function mergeImportedMeta(cur, incoming) {
+    cur = cur || {};
+    incoming = incoming || {};
+    var removedTags = {};
+    (cur.removedTags || []).concat(incoming.removedTags || [])
+      .forEach(function (t) { removedTags[t] = true; });
+    var removedIds = {};
+    (cur.removedActressIds || []).concat(incoming.removedActressIds || [])
+      .forEach(function (id) { removedIds[id] = true; });
+    // 女優依 ID 去重；本機手動優先，其次備份手動，再站方資料；套用移除清單
+    var byId = {};
+    var order = [];
+    function addActress(a, priority) {
+      if (!a || !a.id || removedIds[a.id]) return;
+      if (!byId[a.id]) { byId[a.id] = { entry: a, priority: priority }; order.push(a.id); }
+      else if (priority > byId[a.id].priority) byId[a.id] = { entry: a, priority: priority };
+    }
+    (incoming.actresses || []).forEach(function (a) { addActress(a, a && a.manual ? 2 : 1); });
+    (cur.actresses || []).forEach(function (a) { addActress(a, a && a.manual ? 4 : 3); });
+    var actresses = order.map(function (id) { return byId[id].entry; });
+    // 標籤：本機+備份+手動標籤聯集，排除已移除
+    var tagSet = {};
+    var tags = [];
+    (cur.tags || []).concat(incoming.tags || [],
+      cur.manualTags || [], incoming.manualTags || []).forEach(function (t) {
+      if (t && !removedTags[t] && !tagSet[t]) { tagSet[t] = true; tags.push(t); }
+    });
+    var manualTags = [];
+    (cur.manualTags || []).concat(incoming.manualTags || []).forEach(function (t) {
+      if (t && !removedTags[t] && manualTags.indexOf(t) === -1) manualTags.push(t);
+    });
+    var merged = Object.assign({}, incoming, cur, {
+      actresses: actresses,
+      tags: tags,
+      manualTags: manualTags,
+      removedTags: Object.keys(removedTags),
+      removedActressIds: Object.keys(removedIds)
+    });
+    if (cur.dead || incoming.dead) { merged.dead = true; delete merged.needsFetch; }
+    return merged;
+  }
   function pickActressNameFromTexts(entries) {
     var list = entries || [];
     for (var i = 0; i < list.length; i++) {
@@ -619,7 +672,8 @@
       actressDisplayName: actressDisplayName, pickActressNameFromTexts: pickActressNameFromTexts,
       matchesAllTags: matchesAllTags, derivePreviewUrl: derivePreviewUrl, fixPreviewUrl: fixPreviewUrl,
       computeActressAudit: computeActressAudit, isSuspiciousActressId: isSuspiciousActressId,
-      validateImportData: validateImportData, parseMeta: parseMeta, extractModelName: extractModelName
+      validateImportData: validateImportData, parseMeta: parseMeta, extractModelName: extractModelName,
+      mergeImportedMeta: mergeImportedMeta, sanitizeImportedItems: sanitizeImportedItems
     };
   }
   if (typeof document === 'undefined') return; // 非瀏覽器環境只匯出純函式
@@ -802,7 +856,10 @@
   }
   async function writeAutoBackup() {
     var text = backupJsonText();
-    if (getBackupState().backupMode !== 'download' &&
+    var state0 = getBackupState();
+    var downloadMode = state0.backupMode === 'download' ||
+      (!state0.backupMode && !state0.fileName); // 舊版下載模式使用者
+    if (!downloadMode &&
         pageWindow().showSaveFilePicker && pageWindow().indexedDB) {
       var handle = await idbBackupHandle('get');
       if (!handle) return false;
@@ -816,6 +873,9 @@
       await writable.close();
     } else {
       download('jable-favourites-backup-' + stamp() + '.json', text, 'application/json');
+      var st = getBackupState();
+      st.lastAutoDownloadAt = Date.now();
+      saveBackupState(st);
     }
     markBackedUp();
     return true;
@@ -871,7 +931,12 @@
     if (backupReminderShown || !isBackupDirty()) return;
     var state = getBackupState();
     if (state.autoEnabled) {
-      try {
+      var dlMode = state.backupMode === 'download' ||
+        (!state.backupMode && !state.fileName);
+      if (dlMode && state.lastAutoDownloadAt &&
+          Date.now() - state.lastAutoDownloadAt < 24 * 3600 * 1000) {
+        // 下載模式每天最多自動下載一次；其餘時間走提醒
+      } else try {
         if (await writeAutoBackup()) {
           toast('已自動備份收藏資料（' + getItems().length + ' 部）');
           return;
@@ -2338,10 +2403,14 @@
       chosen = poolSlugs[slug];
       queue.remaining = remaining;
       queue.scopeKey = key;
-      queue.poolSlugs = pool.map(function (it) { return it.slug; });
     }
 
     queue.mode = mode;
+    if (pool.length && pool.length < getItems().length) {
+      queue.poolSlugs = pool.map(function (it) { return it.slug; });
+    } else {
+      delete queue.poolSlugs;
+    }
     queue.history = (queue.history || []).concat([chosen.slug]).slice(-500);
     saveQueue(queue);
     return { item: chosen, remaining: queue.remaining ? queue.remaining.length : null };
@@ -3508,6 +3577,7 @@
         if (resp.status === 404 || resp.status === 410) {
           meta[it.slug] = Object.assign({}, meta[it.slug] || {},
             { v: 2, dead: true, at: new Date().toISOString() });
+          delete meta[it.slug].needsFetch;
           dead++;
         } else if (!resp.ok) {
           throw new Error('HTTP ' + resp.status);
@@ -3652,6 +3722,7 @@
             // 站方頁面不存在：標記後不再重試，避免永遠卡在失敗清單
             meta[it.slug] = Object.assign({}, meta[it.slug] || {},
               { v: 2, dead: true, at: new Date().toISOString() });
+            delete meta[it.slug].needsFetch;
             dead++;
             done++;
             if (done % 10 === 0 || done === todo.length) {
@@ -4445,7 +4516,8 @@
             data.items.forEach(function (it) { if (it.rating) mergeRating(it.slug, it.rating); });
             if (!getItems().length) {
               saveJSON(KEYS.dataset, {
-                items: data.items, total: data.items.length, complete: true,
+                items: sanitizeImportedItems(data.items),
+                total: data.items.length, complete: true,
                 nextPage: null, updated_at: new Date().toISOString()
               });
               items = getItems();
@@ -4476,27 +4548,7 @@
           if (data.meta) {
             var curM = getMeta();
             Object.keys(data.meta).forEach(function (slug) {
-              var incoming = data.meta[slug] || {};
-              var cur = curM[slug];
-              if (!cur) { curM[slug] = incoming; return; }
-              // 合併而非略過：手動歸類兩邊都保留，站方資料以本機為準
-              var mergedMeta = Object.assign({}, incoming, cur);
-              ['manualTags', 'removedTags', 'removedActressIds'].forEach(function (k) {
-                var union = (cur[k] || []).slice();
-                (incoming[k] || []).forEach(function (v) {
-                  if (union.indexOf(v) === -1) union.push(v);
-                });
-                if (union.length) mergedMeta[k] = union;
-              });
-              var curManual = (cur.actresses || []).filter(function (a) { return a && a.manual; });
-              var incManual = (incoming.actresses || []).filter(function (a) { return a && a.manual; });
-              if (incManual.length && !curManual.length) {
-                mergedMeta.actresses = (cur.actresses || []).concat(incManual);
-              }
-              if ((!cur.tags || !cur.tags.length) && incoming.tags) {
-                mergedMeta.tags = incoming.tags;
-              }
-              curM[slug] = mergedMeta;
+              curM[slug] = mergeImportedMeta(curM[slug], data.meta[slug]);
             });
             saveMeta(curM);
           }
@@ -4526,8 +4578,11 @@
     }
     function onKey(ev) {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      if (document.querySelector('.jfp-modal-back') &&
-          ev.key !== 'Escape') return;
+      var modalBack = document.querySelector('.jfp-modal-back');
+      if (modalBack) {
+        if (ev.key === 'Escape') modalBack.remove();
+        return;
+      }
       var typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
       var tagPanel = overlay.querySelector('.jfp-tag-panel');
       var actressPanel = overlay.querySelector('.jfp-actress-panel');
@@ -4720,6 +4775,7 @@
           localStorage.removeItem('jfp_backup_state_v1');
           localStorage.removeItem(KEYS.scanCheckpoint);
           localStorage.removeItem('jfp_cols');
+          localStorage.removeItem('jfp_auto_repair_1224');
           localStorage.removeItem('jfp_auto_repair_161');
       localStorage.removeItem('jfp_previews_v1');
       jsonCache = {};
@@ -4783,8 +4839,8 @@
       });
     }, 1000);
     var existing = getItems();
-    if (countsStale(existing) && !localStorage.getItem('jfp_auto_repair_161')) {
-      localStorage.setItem('jfp_auto_repair_161', '1');
+    if (countsStale(existing) && !localStorage.getItem('jfp_auto_repair_1224')) {
+      localStorage.setItem('jfp_auto_repair_1224', '1');
       setTimeout(function () {
         var ui = openScanModal();
         ui.status.textContent = '偵測到舊版錯誤計數（觀看數幾乎全小於 1,000），自動重新掃描修復中…';

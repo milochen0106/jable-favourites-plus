@@ -96,3 +96,20 @@ assert.ok(m.validateImportData({ items: [{ slug: 'abc', url: 'javascript:alert(1
 assert.strictEqual(
   m.validateImportData({ items: [{ slug: 'abc', url: 'https://jable.tv/videos/abc/' }] }),
   null);
+
+// import merge: dedupe by ID, manual wins, removed applied, tags union
+const mergedMeta = m.mergeImportedMeta(
+  { actresses: [{ id: 'a', name: '本機手動', manual: true }, { id: 'b', name: 'B' }],
+    tags: ['x'], manualTags: ['m1'], removedTags: ['gone'], removedActressIds: ['c'] },
+  { actresses: [{ id: 'a', name: '備份站方' }, { id: 'c', name: 'C' }, { id: 'd', name: '備份手動', manual: true }],
+    tags: ['y', 'gone'], manualTags: ['m2'] });
+assert.strictEqual(mergedMeta.actresses.length, 3); // a,b,d (c removed)
+assert.strictEqual(mergedMeta.actresses[0].name, '本機手動');
+assert.deepStrictEqual(mergedMeta.tags.sort(), ['m1', 'm2', 'x', 'y']);
+assert.deepStrictEqual(mergedMeta.manualTags.sort(), ['m1', 'm2']);
+
+// sanitize imported items fills code/title/url from slug
+const sanitized = m.sanitizeImportedItems([{ slug: 'ABC-123' }]);
+assert.strictEqual(sanitized[0].slug, 'abc-123');
+assert.strictEqual(sanitized[0].code, 'ABC-123');
+assert.strictEqual(sanitized[0].url, 'https://jable.tv/videos/abc-123/');
