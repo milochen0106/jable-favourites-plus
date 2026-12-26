@@ -10,7 +10,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.30.5
+// @version      1.30.6
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.30.5';
+    GM_info.script.version) || '1.30.6';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -2255,7 +2255,7 @@
   function injectStyles() {
     if (document.getElementById('jfp-style')) return;
     var css = [
-      '.jfp-toolbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99990;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-start;width:max-content;max-width:min(98vw,1280px);background:rgba(20,20,24,.97);border:1px solid #3d3d4a;border-radius:16px;padding:10px 12px;box-shadow:0 14px 40px rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif}',
+      '.jfp-toolbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99990;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;width:max-content;max-width:min(98vw,1280px);background:rgba(20,20,24,.97);border:1px solid #3d3d4a;border-radius:16px;padding:10px 12px;box-shadow:0 14px 40px rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif}',
       '.jfp-toolbar .jfp-brand{color:#f2f2f5;font-weight:700;font-size:13px;white-space:nowrap;padding:0 4px 0 6px}',
       '.jfp-toolbar .jfp-btn{padding:8px 13px;font-size:13px;white-space:nowrap}',
       '.jfp-toolbar .jfp-count{color:#9a9aa6;font-size:12px;white-space:nowrap;margin-right:6px;padding-right:12px;border-right:1px solid #3d3d4a}',
@@ -3687,6 +3687,14 @@
     return dict[zh] || zh;
   }
   // 帶參數模板：t('目前範圍 {a} / 全部 {b} 部', {a:1,b:2})，字典以繁中模板為 key
+  var learnPreviewsBound = false;
+  function onFavouritesPage() {
+    return /^\/my\/favourites\//.test(location.pathname);
+  }
+  function rebuildFloatPanel() {
+    var fl = document.querySelector('.jfp-float');
+    if (fl) { fl.remove(); initVideoPage(); }
+  }
   function makeLangSelect(cls) {
     var sel = el('select', cls || 'jfp-lang');
     sel.title = t('介面語言');
@@ -3699,10 +3707,11 @@
       var ov = document.querySelector('.jfp-overlay');
       var tb = document.querySelector('.jfp-toolbar');
       var wasOpen = !!ov;
-      if (ov) ov.remove();
+      if (ov) { if (ov._jfpCleanup) ov._jfpCleanup(); ov.remove(); }
       if (tb) tb.remove();
       document.body.style.overflow = '';
-      if (/\/my-favourites/.test(location.pathname) || tb) initFavouritesPage();
+      rebuildFloatPanel();
+      if (onFavouritesPage()) initFavouritesPage();
       if (wasOpen && !document.querySelector('.jfp-overlay')) openOverlay();
     });
     return sel;
@@ -6479,9 +6488,11 @@
       applyCols();
     });
     applyCols();
-    window.addEventListener('resize', function () {
-      if (overlay.isConnected) applyCols();
-    });
+    function onResizeCols() { if (overlay.isConnected) applyCols(); }
+    window.addEventListener('resize', onResizeCols);
+    overlay._jfpCleanup = function () {
+      window.removeEventListener('resize', onResizeCols);
+    };
     overlay.querySelector('.jfp-sort').addEventListener('change', function (ev) {
       overlayState.sort = ev.target.value; resetAndRender();
     });
@@ -6635,6 +6646,7 @@
       scrollTimer = setTimeout(function () { saveOverlayState(); }, 300);
     });
     function closeOverlay() {
+      if (overlay._jfpCleanup) overlay._jfpCleanup();
       setOverlayOpenFlag(false);
       stopPreview();
       saveOverlayState();
@@ -6682,13 +6694,15 @@
       hideDropdownTips();
       setLang(langSel.value);
       saveOverlayState(overlay.scrollTop);
+      if (overlay._jfpCleanup) overlay._jfpCleanup();
       overlay.remove();
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('click', onDocClick);
       var tb = document.querySelector('.jfp-toolbar');
       if (tb) tb.remove();
       document.body.style.overflow = '';
-      initFavouritesPage(); // 重建工具列（新語言），overlayOpenFlag 會自動重開新介面
+      rebuildFloatPanel();
+      if (onFavouritesPage()) initFavouritesPage(); // 重建工具列（新語言）
       if (!document.querySelector('.jfp-overlay')) openOverlay();
     });
     overlay.querySelectorAll('.jfp-btn').forEach(function (b) { applyButtonTip(b); });
@@ -6926,7 +6940,9 @@
     }
     setTimeout(learnPreviews, 800);
     var learnTimer = null;
-    document.addEventListener('mouseover', function (ev) {
+    if (!learnPreviewsBound) {
+      learnPreviewsBound = true;
+      document.addEventListener('mouseover', function (ev) {
       if (document.querySelector('.jfp-overlay')) return;
       var anchor = ev.target.closest ? ev.target.closest('a[href*="/videos/"]') : null;
       if (!anchor) return;
@@ -6936,7 +6952,8 @@
         var url = slug && extractPreview(findCardContainer(anchor), anchor);
         if (url) cachePreview(slug, url);
       }, 450);
-    });
+      });
+    }
     setTimeout(function () { scheduleBackupCheck(t('資料有變更尚未備份')); }, 2500);
     setTimeout(function () {
       syncNewFavourites(function (added, err) {
