@@ -6,7 +6,7 @@
 [![Version](https://img.shields.io/github/v/release/milochen0106/jable-favourites-plus)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**繁體中文**：[README.md](README.md) · **简体中文**：[README.zh-CN.md](README.zh-CN.md) · **English**
+**繁體中文**：[README.md](README.md) · **简体中文**：[README.zh-CN.md](README.zh-CN.md) · **English** · **日本語**：[README.ja.md](README.ja.md)
 
 Adds the collection-management features Jable doesn't have: **full favourites scan, actress/tag classification and auditing, search and filters, five-star ratings, folders, multi-actress filter, random playback, hover previews, unfavourite check, multi-format export, backups and storage migration**. All data stays in your browser; the site's own scripts cannot read it.
 
@@ -54,7 +54,7 @@ Adds the collection-management features Jable doesn't have: **full favourites sc
 - Each browser's data is independent (its own Tampermonkey storage); switching browsers on the same computer does not share data. To transfer: export JSON in the old browser, open the new interface in the new browser and restore via "Import/Export → Import JSON" — no rescan needed. Don't point two browsers' auto-backup at the same file.
 - Ratings, folders and manual classification exist only locally; clearing site data before migration completes loses them; after migration, GM storage survives site-data clearing, but removing the script or clearing Tampermonkey data still loses everything — **your JSON export is your backup**, export regularly.
 - The embedded-image Excel file is large (one cover per video); on older Excel versions use the embedded-image export, not the formula one.
-- Interface fully switches between Traditional Chinese / Simplified Chinese / English (interface, dialogs, prompts and export column headers all follow the language); mainly verified on Chromium browsers (Vivaldi). Firefox is code-compatible (GM synchronous storage and CSS all supported), but auto-backup file/folder modes rely on the File System Access API, which Firefox lacks, so it falls back to auto-download; Firefox/Safari are not fully device-tested.
+- Interface fully switches between Traditional Chinese / Simplified Chinese / English / Japanese (interface, dialogs, prompts and export column headers all follow the language); mainly verified on Chromium browsers (Vivaldi). Firefox is code-compatible (GM synchronous storage and CSS all supported), but auto-backup file/folder modes rely on the File System Access API, which Firefox lacks, so it falls back to auto-download; Firefox/Safari are not fully device-tested.
 
 ## Development
 

@@ -479,7 +479,7 @@ console.log('Storage migration tests passed.');
 })();
 
 // --- i18n: every t()/tf() key, scanButton label and BUTTON_TIPS text has
-//     both en and zh-CN dictionary entries (phase 1 + phase 2) ---
+//     en, zh-CN and ja dictionary entries ---
 (function () {
   const fs = require('fs');
   const src = fs.readFileSync(require('path').join(__dirname, '..',
@@ -495,16 +495,16 @@ console.log('Storage migration tests passed.');
     src.indexOf('function applyButtonTip'));
   for (const m of tipsBlock.matchAll(/:\s*'([^']*[\u4e00-\u9fff][^']*)'/g)) keys.add(m[1]);
   assert.ok(keys.size > 400, 'expected >400 i18n keys, got ' + keys.size);
-  // Exempt: star labels are identical in zh-CN (星), en entry only.
+  // Exempt: star labels are identical in zh-CN (星), en+ja entries only.
   const exempt = new Set(['1 星', '2 星', '3 星', '4 星', '5 星']);
   const missing = [...keys].filter(k => {
     const needle = JSON.stringify(k) + ':';
     const count = src.split(needle).length - 1;
-    return exempt.has(k) ? count < 1 : count < 2;
+    return exempt.has(k) ? count < 2 : count < 3;
   });
   assert.deepStrictEqual(missing, [],
-    'i18n keys missing en/zh-CN entries: ' + missing.join(' | '));
-  console.log('i18n coverage tests passed (' + keys.size + ' keys, en+zh-CN).');
+    'i18n keys missing en/zh-CN/ja entries: ' + missing.join(' | '));
+  console.log('i18n coverage tests passed (' + keys.size + ' keys, en+zh-CN+ja).');
 })();
 
 // regression: forEach(applyButtonTip) passes index as 2nd arg; must not recur

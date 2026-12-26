@@ -6,7 +6,7 @@
 [![Version](https://img.shields.io/github/v/release/milochen0106/jable-favourites-plus)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**繁體中文** · **简体中文**：[README.zh-CN.md](README.zh-CN.md) · **English**：[README.en.md](README.en.md)
+**繁體中文** · **简体中文**：[README.zh-CN.md](README.zh-CN.md) · **English**：[README.en.md](README.en.md) · **日本語**：[README.ja.md](README.ja.md)
 
 替 Jable 會員收藏補上站方沒有的整理功能：**全量掃描、女優／標籤分類與稽核、搜尋篩選、五星評級、資料夾、多人共演篩選、隨機播放、hover 預覽、取消收藏檢查、多格式匯出、備份與儲存遷移**。資料全存本機，站方腳本讀不到。
 
@@ -54,7 +54,7 @@
 - 每個瀏覽器的資料彼此獨立（存在各自的 Tampermonkey 儲存），同台電腦換瀏覽器不會自動共用；轉移方式是原瀏覽器匯出 JSON、新瀏覽器開啟新介面後「匯入／匯出 → 匯入 JSON」還原，不需重新掃描。自動備份不要兩個瀏覽器寫同一個檔案互相覆蓋。
 - 評級、資料夾、手動歸類只存在本機；遷移完成前清除網站資料會遺失；完成後 GM 儲存不受清除網站資料影響，但移除腳本或清除 Tampermonkey 資料仍會遺失——**JSON 匯出就是你的備份**，請定期匯出。
 - Excel 嵌圖版檔案較大（每部一張封面）；舊版 Excel 請用嵌圖版而非公式版。
-- 介面完整支援繁體中文／简体中文／English 切換（介面、視窗、提示與匯出欄位標題皆隨語言切換）；主要在 Chromium 系瀏覽器（Vivaldi）驗證。Firefox 程式碼層相容（GM 同步儲存、CSS 皆支援），但自動備份選檔案／資料夾模式依賴 File System Access API，Firefox 不支援、會退回自動下載；Firefox／Safari 未實機完整測試。
+- 介面完整支援繁體中文／简体中文／English／日本語 切換（介面、視窗、提示與匯出欄位標題皆隨語言切換）；主要在 Chromium 系瀏覽器（Vivaldi）驗證。Firefox 程式碼層相容（GM 同步儲存、CSS 皆支援），但自動備份選檔案／資料夾模式依賴 File System Access API，Firefox 不支援、會退回自動下載；Firefox／Safari 未實機完整測試。
 
 ## 開發
 
