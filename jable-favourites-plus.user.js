@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.28.3
+// @version      1.28.4
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -25,7 +25,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.28.3';
+    GM_info.script.version) || '1.28.4';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -4804,8 +4804,21 @@
     thumbEl.addEventListener('mouseleave', stopPreview);
   }
 
+  // 新介面開啟狀態記在 sessionStorage：同分頁重新整理自動重開，
+  // 關閉新介面或新分頁不觸發。只是一個旗標，不含資料。
+  function setOverlayOpenFlag(open) {
+    try {
+      if (open) sessionStorage.setItem('jfp_overlay_open', '1');
+      else sessionStorage.removeItem('jfp_overlay_open');
+    } catch (e) {}
+  }
+  function overlayOpenFlag() {
+    try { return sessionStorage.getItem('jfp_overlay_open') === '1'; }
+    catch (e) { return false; }
+  }
   function openOverlay() {
     injectStyles();
+    setOverlayOpenFlag(true);
     var existing = document.querySelector('.jfp-overlay');
     if (existing) existing.remove();
     var items = getItems();
@@ -5527,6 +5540,7 @@
       scrollTimer = setTimeout(function () { saveOverlayState(); }, 300);
     });
     function closeOverlay() {
+      setOverlayOpenFlag(false);
       stopPreview();
       saveOverlayState();
       overlay.remove();
@@ -5785,6 +5799,7 @@
     document.body.appendChild(bar);
     refreshToolbar();
     maybePromptStorageMigration();
+    if (overlayOpenFlag()) openOverlay(); // 重新整理前在新介面就直接回到新介面
     // 從原站卡片學真實預覽網址存快取（載入時掃一次，hover 注入時再補抓該卡）
     function learnPreviews() {
       collectCurrentPage().forEach(function (it) {
