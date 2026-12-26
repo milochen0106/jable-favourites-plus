@@ -10,7 +10,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.30.2
+// @version      1.30.3
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.30.2';
+    GM_info.script.version) || '1.30.3';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -581,7 +581,13 @@
     return null;
   }
   function sanitizeImportedItems(items) {
-    return (items || []).map(function (it, i) {
+    var seen = {};
+    return (items || []).filter(function (it) {
+      var slug = String((it && it.slug) || '').toLowerCase();
+      if (!slug || seen[slug]) return false;
+      seen[slug] = true;
+      return true;
+    }).map(function (it, i) {
       var slug = String(it.slug || '').toLowerCase();
       return Object.assign({}, it, {
         slug: slug,
@@ -2325,8 +2331,8 @@
       '.jfp-tag-row .jfp-tag-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.jfp-tag-row .jfp-tag-count{margin-left:auto;color:#8f8f9c;font-size:12px;white-space:nowrap}',
       '.jfp-btn.small{padding:6px 10px;font-size:12.5px;border-radius:8px}',
-      '.jfp-card-tools{display:flex;gap:6px;margin-left:auto}',
-      '.jfp-tool{background:none;border:1px solid #33333f;color:#a9a9b8;border-radius:7px;padding:2px 8px;font-size:11.5px;cursor:pointer;white-space:nowrap}',
+      '.jfp-card-tools{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}',
+      '.jfp-tool{background:none;border:1px solid #33333f;color:#a9a9b8;border-radius:7px;padding:2px 6px;font-size:11px;cursor:pointer;white-space:nowrap}',
       '.jfp-tool:hover{background:#23232d;color:#ececf1}',
       '.jfp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:26px 22px;padding:22px 24px;max-width:1400px;margin:0 auto}',
       '@media(max-width:1280px){.jfp-grid{grid-template-columns:repeat(3,1fr)}}',
@@ -3742,7 +3748,9 @@
       '<option value="zip" title="' + t('把全部封面縮圖打包下載') + '">' + t('圖片包 ZIP') + '</option>';
     ioMenu.addEventListener('change', function () {
       var v = ioMenu.value;
+      if (!v) return;
       ioMenu.value = '';
+      ioMenu.dispatchEvent(new Event('change', { bubbles: true }));
       if (v === 'xlsx-img') { ui.close(); exportExcelWithImages(); }
       else if (v === 'zip') { ui.close(); exportImagesZip(); }
       else if (v) exportAll(v);
@@ -4432,8 +4440,17 @@
     try {
       var saved = JSON.parse(getRaw('jfp_overlay_state_v1') || 'null');
       if (!saved || typeof saved !== 'object') return null;
-      ['query', 'ratingFilter', 'durFilter', 'folderFilter', 'actressFilter', 'sort']
+      ['query', 'folderFilter', 'actressFilter']
         .forEach(function (k) { if (typeof saved[k] === 'string') overlayState[k] = saved[k]; });
+      var enums = {
+        ratingFilter: ['all', 'rated', 'unrated', 'exact5', 'exact4', 'exact3', 'exact2', 'exact1'],
+        durFilter: ['all', 'lt60', '60to120', '120to180', 'gt180'],
+        sort: ['rating', 'ratingAsc', 'original', 'title', 'code', 'views', 'viewsAsc',
+          'hearts', 'heartsAsc', 'duration', 'durationAsc']
+      };
+      Object.keys(enums).forEach(function (k) {
+        if (enums[k].indexOf(saved[k]) !== -1) overlayState[k] = saved[k];
+      });
       if (Array.isArray(saved.tagFilters)) {
         overlayState.tagFilters = saved.tagFilters
           .filter(function (t) { return typeof t === 'string' && t; }).slice(0, 20);
@@ -5866,7 +5883,7 @@
     injectStyles();
     setOverlayOpenFlag(true);
     var existing = document.querySelector('.jfp-overlay');
-    if (existing) existing.remove();
+    if (existing) return; // 已開啟不重複建立，避免 document 監聽疊加
     var items = getItems();
     var savedState = restoreOverlayState();
     if (!savedState) overlayState.shown = RENDER_BATCH;
@@ -5992,6 +6009,7 @@
     overlay.querySelector('.jfp-dur-filter').value = overlayState.durFilter;
     overlay.querySelector('.jfp-sort').value = overlayState.sort;
     overlay.querySelector('.jfp-lang').value = getLang();
+    overlay.querySelector('.jfp-cols').value = getRaw('jfp_cols') || '4';
     if (/^\/videos\//.test(location.pathname)) {
       document.querySelectorAll('video').forEach(function (v) {
         try { v.pause(); } catch (e) {}
@@ -6179,12 +6197,13 @@
         select.appendChild(none);
         select.value = current;
         if (select.value !== current) select.value = 'all';
+        return select.value;
       }
       var fCounts = {};
       Object.keys(folders.assign).forEach(function (slug) {
         folders.assign[slug].forEach(function (id) { fCounts[id] = (fCounts[id] || 0) + 1; });
       });
-      fill(overlay.querySelector('.jfp-folder-filter'), t('全部資料夾'),
+      overlayState.folderFilter = fill(overlay.querySelector('.jfp-folder-filter'), t('全部資料夾'),
         folders.list.map(function (f) {
           return { value: f.id, label: tf('📁 {name}（{n}）', { name: f.name, n: fCounts[f.id] || 0 }) };
         }), overlayState.folderFilter);
@@ -6428,7 +6447,6 @@
       overlayState.durFilter = ev.target.value; resetAndRender();
     });
     var colsSelect = overlay.querySelector('.jfp-cols');
-    colsSelect.value = getRaw('jfp_cols') || '4';
     function applyCols() {
       if (window.innerWidth > 860) {
         grid.style.gridTemplateColumns = 'repeat(' + colsSelect.value + ',1fr)';
@@ -6441,6 +6459,9 @@
       applyCols();
     });
     applyCols();
+    window.addEventListener('resize', function () {
+      if (overlay.isConnected) applyCols();
+    });
     overlay.querySelector('.jfp-sort').addEventListener('change', function (ev) {
       overlayState.sort = ev.target.value; resetAndRender();
     });
@@ -6477,7 +6498,9 @@
     var toolsMenu = overlay.querySelector('.jfp-tools-menu');
     toolsMenu.addEventListener('change', function () {
       var v = toolsMenu.value;
+      if (!v) return;
       toolsMenu.value = '';
+      toolsMenu.dispatchEvent(new Event('change', { bubbles: true }));
       var done = function () { refreshFilterOptions(); render(); };
       if (v === 'audit') actressAuditModal(done);
       else if (v === 'fetch-meta') fetchMetaAll(done);
@@ -6506,7 +6529,9 @@
     var ioMenu = overlay.querySelector('.jfp-io-menu');
     ioMenu.addEventListener('change', function () {
       var v = ioMenu.value;
+      if (!v) return;
       ioMenu.value = '';
+      ioMenu.dispatchEvent(new Event('change', { bubbles: true }));
       if (v === 'xlsx-img') exportExcelWithImages();
       else if (v === 'zip') exportImagesZip();
       else if (v === 'import') fileInput.click();
@@ -6634,6 +6659,7 @@
     var langSel = overlay.querySelector('.jfp-lang');
     langSel.value = getLang();
     langSel.addEventListener('change', function () {
+      hideDropdownTips();
       setLang(langSel.value);
       saveOverlayState(overlay.scrollTop);
       overlay.remove();
@@ -6647,7 +6673,9 @@
     // 開介面不立刻打站方：同步延後且 6 小時內只跑一次（syncNewFavourites 內節流），
     // 補抓標籤改為手動按鈕，不再開介面就跳確認框。
     setTimeout(function () {
+      if (!overlay.isConnected) return;
       syncNewFavourites(function (added, err) {
+        if (!overlay.isConnected) return;
         if (added) {
           items = getItems();
           refreshFilterOptions();
