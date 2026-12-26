@@ -1,5 +1,7 @@
 // ==UserScript==
 // @name         Jable Favourites Plus（收藏匯出／評級／隨機播放）
+// @name:en      Jable Favourites Plus (export / ratings / random playback)
+// @name:zh-CN   Jable Favourites Plus（收藏导出／评级／随机播放）
 // @namespace    https://github.com/milochen0106/jable-favourites-plus
 // @author       milochen0106
 // @license      MIT
@@ -7,8 +9,10 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.28.4
+// @version      1.28.5
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
+// @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
+// @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
 // @run-at       document-idle
@@ -25,7 +29,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.28.4';
+    GM_info.script.version) || '1.28.5';
 
   /* ============================================================
    * 常數與本機儲存鍵

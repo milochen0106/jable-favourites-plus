@@ -2,6 +2,9 @@
 
 本專案所有重要變更都記錄在此，格式依 Keep a Changelog 精神，版本號依 Semantic Versioning。
 
+## 1.28.5
+- 腳本標頭補英文與簡體中文的 `@name`／`@description`，Greasy Fork 等目錄與不同語系的 Tampermonkey 顯示對應語言名稱與說明。
+
 ## 1.28.4
 - 在新介面按瀏覽器重新整理會自動回到新介面（篩選與捲動位置照舊還原），不再掉回站方收藏頁；關閉新介面後重新整理則停留在站方頁面。狀態只記在該分頁的 sessionStorage，新分頁不觸發。
 
