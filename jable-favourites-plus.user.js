@@ -10,7 +10,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.30.3
+// @version      1.30.4
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.30.3';
+    GM_info.script.version) || '1.30.4';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -3687,6 +3687,26 @@
     return dict[zh] || zh;
   }
   // 帶參數模板：t('目前範圍 {a} / 全部 {b} 部', {a:1,b:2})，字典以繁中模板為 key
+  function makeLangSelect(cls) {
+    var sel = el('select', cls || 'jfp-lang');
+    sel.title = t('介面語言');
+    sel.innerHTML = '<option value="zh-TW">繁體中文</option>' +
+      '<option value="zh-CN">简体中文</option><option value="en">English</option>';
+    sel.value = getLang();
+    sel.addEventListener('change', function () {
+      hideDropdownTips();
+      setLang(sel.value);
+      var ov = document.querySelector('.jfp-overlay');
+      var tb = document.querySelector('.jfp-toolbar');
+      var wasOpen = !!ov;
+      if (ov) ov.remove();
+      if (tb) tb.remove();
+      document.body.style.overflow = '';
+      if (/\/my-favourites/.test(location.pathname) || tb) initFavouritesPage();
+      if (wasOpen && !document.querySelector('.jfp-overlay')) openOverlay();
+    });
+    return sel;
+  }
   function tf(zh, vars) {
     var out = t(zh);
     Object.keys(vars || {}).forEach(function (k) {
@@ -6665,7 +6685,11 @@
       overlay.remove();
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('click', onDocClick);
-      openOverlay();
+      var tb = document.querySelector('.jfp-toolbar');
+      if (tb) tb.remove();
+      document.body.style.overflow = '';
+      initFavouritesPage(); // 重建工具列（新語言），overlayOpenFlag 會自動重開新介面
+      if (!document.querySelector('.jfp-overlay')) openOverlay();
     });
     overlay.querySelectorAll('.jfp-btn').forEach(function (b) { applyButtonTip(b); });
     render();
@@ -6886,6 +6910,9 @@
     moreWrap.appendChild(moreBtn);
     moreWrap.appendChild(morePanel);
     bar.appendChild(moreWrap);
+    var tbLang = makeLangSelect('jfp-lang');
+    bar.appendChild(tbLang);
+    enhanceSelect(tbLang);
     document.body.appendChild(bar);
     refreshToolbar();
     maybePromptStorageMigration();
