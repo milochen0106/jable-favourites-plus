@@ -713,5 +713,28 @@ console.log('Storage migration tests passed.');
   console.log('Mobile build tests passed.');
 })();
 
+
+// --- Mobile dropdown bottom sheet styles ---
+(function () {
+  const sheet = m.panelSheetStyles();
+  assert.strictEqual(sheet.position, 'fixed');
+  assert.strictEqual(sheet.left, '8px');
+  assert.strictEqual(sheet.right, '8px');
+  assert.strictEqual(sheet.top, 'auto');
+  assert.ok(sheet.bottom.includes('safe-area-inset-bottom'));
+  assert.strictEqual(sheet.maxHeight, '60vh');
+  assert.ok(Number(sheet.zIndex) >= 100001, 'sheet above overlay/toolbar');
+  const fs = require('fs');
+  const path = require('path');
+  const main = fs.readFileSync(
+    path.join(__dirname, '..', 'jable-favourites-plus.user.js'), 'utf8');
+  // scroll must not close panels on mobile (tap/focus scroll killed dropdowns)
+  assert.ok(!/addEventListener\('scroll'[\s\S]{0,200}closeAllDropdowns/.test(main),
+    'scroll handler must not close dropdowns');
+  assert.ok(main.includes('document.body.appendChild(panel)'),
+    'mobile panel must move to body');
+  console.log('Mobile dropdown sheet tests passed.');
+})();
+
 // toast timers from mock tests would otherwise hold the process ~4s
 process.exit(0);

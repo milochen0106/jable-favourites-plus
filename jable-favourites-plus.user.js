@@ -11,7 +11,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.32.0
+// @version      1.32.1
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -32,7 +32,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.32.0';
+    GM_info.script.version) || '1.32.1';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -868,7 +868,7 @@
       enableDualWrite: enableDualWrite, switchReadToGM: switchReadToGM,
       finishPhaseC: finishPhaseC, restoreLocalMirror: restoreLocalMirror,
       readFromGM: readFromGM, getRaw: getRaw, storageSnapshot: storageSnapshot,
-      hideDropdownTips: hideDropdownTips
+      hideDropdownTips: hideDropdownTips, panelSheetStyles: panelSheetStyles
     };
   }
   if (typeof document === 'undefined') return; // 非瀏覽器環境只匯出純函式
@@ -2699,32 +2699,49 @@
       tip.remove();
     });
   }
+  // 手機下拉面板 bottom sheet 樣式（純函式供測試）：貼底全寬、不跟隨按鈕，
+  // 捲動/鍵盤彈出都不影響位置，也不會被橫向捲動列裁切。
+  function panelSheetStyles() {
+    return {
+      position: 'fixed', left: '8px', right: '8px',
+      bottom: 'calc(8px + env(safe-area-inset-bottom))', top: 'auto',
+      width: 'auto', maxWidth: 'none', maxHeight: '60vh',
+      overflow: 'auto', zIndex: '100001', boxSizing: 'border-box'
+    };
+  }
+  // 面板搬到 body 後，容器（overlay/工具列）移除時一併清掉，避免孤兒面板。
+  function cleanupMovedPanels(container) {
+    if (!container) return;
+    document.querySelectorAll('.jfp-dd-panel,.jfp-tag-panel,.jfp-actress-panel')
+      .forEach(function (panel) {
+        if (panel._jfpHome && container.contains(panel._jfpHome)) panel.remove();
+      });
+  }
   // 面板靠右緣/頁面縮放時往左收，保證完整落在視窗內不被裁切。
   function adjustPanelInViewport(panel) {
     if (!panel || panel.style.display === 'none') return;
     if (window.innerWidth <= 640) {
-      // 手機：面板在橫向捲動列內會被裁切，改 fixed 定位貼齊按鈕
-      var anchor = panel.parentElement
-        ? panel.parentElement.querySelector('button') : null;
-      var ar = anchor ? anchor.getBoundingClientRect() : null;
-      var pw = Math.min(panel.classList.contains('jfp-dd-panel') ? 300 : 340,
-        window.innerWidth - 16);
-      panel.style.position = 'fixed';
-      panel.style.width = pw + 'px';
-      panel.style.right = 'auto';
-      panel.style.left = Math.max(8, Math.min(ar ? ar.left : 8,
-        window.innerWidth - pw - 8)) + 'px';
-      if (panel.classList.contains('up') || (ar && ar.top > window.innerHeight / 2)) {
-        panel.style.top = 'auto';
-        panel.style.bottom = (ar ? window.innerHeight - ar.top + 6 : 8) + 'px';
-      } else {
-        panel.style.bottom = 'auto';
-        panel.style.top = (ar ? ar.bottom + 6 : 8) + 'px';
+      // 手機：bottom sheet。面板必須搬到 body——留在橫向捲動列
+      // （overflow + -webkit-overflow-scrolling）或 overlay 內，
+      // iOS Safari 的 fixed 會被祖先裁切/以捲動容器為基準跑到畫面外，
+      // 表現為所有下拉都打不開。原位置記在 _jfpHome，桌面寬度時搬回。
+      if (panel.parentElement !== document.body) {
+        panel._jfpHome = panel.parentElement;
+        document.body.appendChild(panel);
       }
+      var sheet = panelSheetStyles();
+      Object.keys(sheet).forEach(function (k) { panel.style[k] = sheet[k]; });
       return;
+    }
+    if (panel._jfpHome && panel.parentElement === document.body) {
+      panel._jfpHome.appendChild(panel);
     }
     panel.style.position = '';
     panel.style.width = '';
+    panel.style.maxWidth = '';
+    panel.style.maxHeight = '';
+    panel.style.overflow = '';
+    panel.style.zIndex = '';
     panel.style.top = '';
     panel.style.bottom = '';
     panel.style.left = '0';
@@ -2766,8 +2783,10 @@
       if (panel !== except) panel.style.display = 'none';
     });
     document.querySelectorAll('.jfp-dd-btn').forEach(function (btn) {
+      // 手機面板搬到 body 後 wrap 內找不到，優先用按鈕上記的面板引用
       var wrap = btn.closest ? btn.closest('.jfp-dd-wrap') : null;
-      var panel = wrap ? wrap.querySelector('.jfp-dd-panel') : null;
+      var panel = btn._jfpPanel ||
+        (wrap ? wrap.querySelector('.jfp-dd-panel') : null);
       if (panel !== except) btn.setAttribute('aria-expanded', 'false');
     });
   }
@@ -2784,6 +2803,7 @@
     panel.style.display = 'none';
     wrap.appendChild(btn);
     wrap.appendChild(panel);
+    btn._jfpPanel = panel;
     function labelOf(opt) {
       return String(opt.textContent || '').replace(/\s*▾\s*$/, '').trim();
     }
@@ -2839,24 +2859,15 @@
     return { rebuild: rebuild, wrap: wrap };
   }
   document.addEventListener('click', function (ev) {
-    if (!ev.target.closest || !ev.target.closest('.jfp-dd-wrap')) {
+    if (!ev.target.closest ||
+        !ev.target.closest('.jfp-dd-wrap,.jfp-dd-panel')) {
       closeAllDropdowns();
     }
   });
-  // 捲動/縮放後浮層位置就對不上列了，直接清掉
-  document.addEventListener('scroll', function (ev) {
+  // 捲動只清說明浮層，不關面板：手機 bottom sheet 不跟隨按鈕，
+  // 點按/聚焦觸發的捲動事件若關面板，下拉會開了馬上消失。
+  document.addEventListener('scroll', function () {
     hideDropdownTips();
-    if (window.innerWidth > 640) return;
-    var t = ev.target;
-    if (t && t.closest &&
-        t.closest('.jfp-dd-panel,.jfp-tag-panel,.jfp-actress-panel')) return;
-    // 面板內搜尋框聚焦時鍵盤彈出造成的捲動不要關面板
-    var ae = document.activeElement;
-    if (ae && ae.closest &&
-        ae.closest('.jfp-dd-panel,.jfp-tag-panel,.jfp-actress-panel')) return;
-    closeAllDropdowns();
-    document.querySelectorAll('.jfp-tag-panel,.jfp-actress-panel')
-      .forEach(function (pn) { pn.style.display = 'none'; });
   }, true);
   window.addEventListener('resize', function () {
     hideDropdownTips();
@@ -4488,7 +4499,7 @@
       var tb = document.querySelector('.jfp-toolbar');
       var wasOpen = !!ov;
       if (ov) { if (ov._jfpCleanup) ov._jfpCleanup(); ov.remove(); }
-      if (tb) tb.remove();
+      if (tb) { cleanupMovedPanels(tb); tb.remove(); }
       document.body.style.overflow = '';
       rebuildFloatPanel();
       if (onFavouritesPage()) initFavouritesPage();
@@ -7022,7 +7033,7 @@
         { value: 'all', label: t('全部女優'), count: items.length },
         { value: '__none', label: t('未分類／未抓取'), count: noneCount }
       ].concat(actressEntriesList);
-      overlay.querySelector('.jfp-actress-list').innerHTML = rows.map(function (e) {
+      document.querySelector('.jfp-actress-list').innerHTML = rows.map(function (e) {
         var selected = overlayState.actressFilter === e.value ? ' selected' : '';
         return '<button type="button" class="jfp-actress-row' + selected +
           '" data-value="' + escapeHtml(e.value) + '" data-name="' +
@@ -7032,7 +7043,7 @@
       }).join('');
     }
     function updateActressButton() {
-      var btn = overlay.querySelector('.jfp-actress-btn');
+      var btn = document.querySelector('.jfp-actress-btn');
       var cur = overlayState.actressFilter;
       if (cur === 'all') btn.textContent = t('全部女優 ▾');
       else if (cur === '__none') btn.textContent = t('女優：未分類 ▾');
@@ -7154,7 +7165,7 @@
           entries.push(found || { value: t, count: 0 });
         }
       });
-      overlay.querySelector('.jfp-tag-list').innerHTML = entries.map(function (e) {
+      document.querySelector('.jfp-tag-list').innerHTML = entries.map(function (e) {
         var checked = overlayState.tagFilters.indexOf(e.value) !== -1 ? ' checked' : '';
         return '<label class="jfp-tag-row" data-name="' + escapeHtml(e.value) + '">' +
           '<input type="checkbox" class="jfp-tag-check" value="' + escapeHtml(e.value) + '"' + checked + '>' +
@@ -7164,7 +7175,7 @@
     }
     function updateTagButton() {
       var sel = overlayState.tagFilters;
-      var btn = overlay.querySelector('.jfp-tag-btn');
+      var btn = document.querySelector('.jfp-tag-btn');
       btn.textContent = overlayState.tagNone ? t('標籤：未抓取 ▾')
         : !sel.length ? t('標籤（全部）▾')
         : tf('標籤：{name} ▾', { name: sel.length <= 2 ? sel.join('＋')
@@ -7175,7 +7186,7 @@
         : t('依站方標籤篩選，可多選（AND）'));
       btn.classList.toggle('jfp-filter-active',
         !!(sel.length || overlayState.tagNone));
-      overlay.querySelector('.jfp-tag-none').checked = !!overlayState.tagNone;
+      document.querySelector('.jfp-tag-none').checked = !!overlayState.tagNone;
     }
     // 計數改為「再加上這個標籤還剩幾部」（已勾選組合的交集內計數）
     function updateTagCounts() {
@@ -7187,7 +7198,7 @@
         if (!matchesAllTags(m.tags, overlayState.tagFilters)) return;
         m.tags.forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
       });
-      overlay.querySelectorAll('.jfp-tag-count').forEach(function (span) {
+      document.querySelectorAll('.jfp-tag-count').forEach(function (span) {
         var n = counts[span.dataset.tag] || 0;
         span.textContent = '（' + n + '）';
         var row = span.parentElement;
@@ -7201,17 +7212,19 @@
       resetAndRender();
     }
     function syncPanelAria() {
-      overlay.querySelector('.jfp-tag-btn').setAttribute('aria-expanded',
-        overlay.querySelector('.jfp-tag-panel').style.display === 'block' ? 'true' : 'false');
-      overlay.querySelector('.jfp-actress-btn').setAttribute('aria-expanded',
-        overlay.querySelector('.jfp-actress-panel').style.display === 'block' ? 'true' : 'false');
+      document.querySelector('.jfp-tag-btn').setAttribute('aria-expanded',
+        document.querySelector('.jfp-tag-panel').style.display === 'block' ? 'true' : 'false');
+      document.querySelector('.jfp-actress-btn').setAttribute('aria-expanded',
+        document.querySelector('.jfp-actress-panel').style.display === 'block' ? 'true' : 'false');
     }
     function onDocClick(ev) {
-      if (!ev.target.closest || !ev.target.closest('.jfp-tag-wrap')) {
-        overlay.querySelector('.jfp-tag-panel').style.display = 'none';
+      if (!ev.target.closest ||
+          !ev.target.closest('.jfp-tag-wrap,.jfp-tag-panel')) {
+        document.querySelector('.jfp-tag-panel').style.display = 'none';
       }
-      if (!ev.target.closest || !ev.target.closest('.jfp-actress-wrap')) {
-        overlay.querySelector('.jfp-actress-panel').style.display = 'none';
+      if (!ev.target.closest ||
+          !ev.target.closest('.jfp-actress-wrap,.jfp-actress-panel')) {
+        document.querySelector('.jfp-actress-panel').style.display = 'none';
       }
       syncPanelAria();
     }
@@ -7222,22 +7235,22 @@
       enhanceSelect(overlay.querySelector(sel));
     });
     folderDropdown = enhanceSelect(overlay.querySelector('.jfp-folder-filter'));
-    overlay.querySelector('.jfp-tag-btn').setAttribute('aria-haspopup', 'true');
-    overlay.querySelector('.jfp-tag-btn').setAttribute('aria-expanded', 'false');
-    overlay.querySelector('.jfp-actress-btn').setAttribute('aria-haspopup', 'true');
-    overlay.querySelector('.jfp-actress-btn').setAttribute('aria-expanded', 'false');
-    overlay.querySelector('.jfp-tag-btn').addEventListener('click', function () {
-      var panel = overlay.querySelector('.jfp-tag-panel');
+    document.querySelector('.jfp-tag-btn').setAttribute('aria-haspopup', 'true');
+    document.querySelector('.jfp-tag-btn').setAttribute('aria-expanded', 'false');
+    document.querySelector('.jfp-actress-btn').setAttribute('aria-haspopup', 'true');
+    document.querySelector('.jfp-actress-btn').setAttribute('aria-expanded', 'false');
+    document.querySelector('.jfp-tag-btn').addEventListener('click', function () {
+      var panel = document.querySelector('.jfp-tag-panel');
       panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-      overlay.querySelector('.jfp-actress-panel').style.display = 'none';
+      document.querySelector('.jfp-actress-panel').style.display = 'none';
       syncPanelAria();
       if (panel.style.display === 'block') {
         adjustPanelInViewport(panel);
-        overlay.querySelector('.jfp-tag-search').focus();
+        document.querySelector('.jfp-tag-search').focus();
       }
     });
     document.addEventListener('click', onDocClick);
-    overlay.querySelector('.jfp-tag-list').addEventListener('change', function (ev) {
+    document.querySelector('.jfp-tag-list').addEventListener('change', function (ev) {
       if (!ev.target.classList.contains('jfp-tag-check')) return;
       var tag = ev.target.value;
       if (ev.target.checked) {
@@ -7248,45 +7261,45 @@
       }
       onTagSelectionChanged();
     });
-    overlay.querySelector('.jfp-tag-none').addEventListener('change', function (ev) {
+    document.querySelector('.jfp-tag-none').addEventListener('change', function (ev) {
       overlayState.tagNone = ev.target.checked;
       if (overlayState.tagNone) {
         overlayState.tagFilters = [];
-        overlay.querySelectorAll('.jfp-tag-check').forEach(function (b) { b.checked = false; });
+        document.querySelectorAll('.jfp-tag-check').forEach(function (b) { b.checked = false; });
       }
       onTagSelectionChanged();
     });
-    overlay.querySelector('.jfp-tag-clear').addEventListener('click', function () {
+    document.querySelector('.jfp-tag-clear').addEventListener('click', function () {
       overlayState.tagFilters = [];
       overlayState.tagNone = false;
-      overlay.querySelectorAll('.jfp-tag-check').forEach(function (b) { b.checked = false; });
+      document.querySelectorAll('.jfp-tag-check').forEach(function (b) { b.checked = false; });
       onTagSelectionChanged();
     });
-    overlay.querySelector('.jfp-tag-search').addEventListener('input', function (ev) {
+    document.querySelector('.jfp-tag-search').addEventListener('input', function (ev) {
       var q = ev.target.value.trim().toLowerCase();
-      overlay.querySelectorAll('.jfp-tag-row[data-name]').forEach(function (row) {
+      document.querySelectorAll('.jfp-tag-row[data-name]').forEach(function (row) {
         row.style.display = !q || row.dataset.name.toLowerCase().indexOf(q) !== -1 ? '' : 'none';
       });
     });
-    overlay.querySelector('.jfp-actress-btn').addEventListener('click', function () {
-      var panel = overlay.querySelector('.jfp-actress-panel');
+    document.querySelector('.jfp-actress-btn').addEventListener('click', function () {
+      var panel = document.querySelector('.jfp-actress-panel');
       var opening = panel.style.display === 'none';
       panel.style.display = opening ? 'block' : 'none';
       if (opening) adjustPanelInViewport(panel);
-      overlay.querySelector('.jfp-tag-panel').style.display = 'none';
+      document.querySelector('.jfp-tag-panel').style.display = 'none';
       syncPanelAria();
       if (opening) {
-        var search = overlay.querySelector('.jfp-actress-search');
+        var search = document.querySelector('.jfp-actress-search');
         search.value = '';
-        overlay.querySelectorAll('.jfp-actress-row').forEach(function (row) {
+        document.querySelectorAll('.jfp-actress-row').forEach(function (row) {
           row.style.display = '';
         });
         search.focus();
       }
     });
-    overlay.querySelector('.jfp-actress-search').addEventListener('input', function (ev) {
+    document.querySelector('.jfp-actress-search').addEventListener('input', function (ev) {
       var q = ev.target.value.trim().toLowerCase();
-      overlay.querySelectorAll('.jfp-actress-row').forEach(function (row) {
+      document.querySelectorAll('.jfp-actress-row').forEach(function (row) {
         row.style.display = !q || row.dataset.name.indexOf(q) !== -1 ? '' : 'none';
       });
     });
@@ -7295,11 +7308,11 @@
       updateActressButton();
       resetAndRender();
     });
-    overlay.querySelector('.jfp-actress-list').addEventListener('click', function (ev) {
+    document.querySelector('.jfp-actress-list').addEventListener('click', function (ev) {
       var row = ev.target.closest ? ev.target.closest('.jfp-actress-row') : null;
       if (!row) return;
       overlayState.actressFilter = row.dataset.value;
-      overlay.querySelector('.jfp-actress-panel').style.display = 'none';
+      document.querySelector('.jfp-actress-panel').style.display = 'none';
       buildActressList();
       updateActressButton();
       resetAndRender();
@@ -7344,6 +7357,7 @@
     window.addEventListener('resize', onResizeCols);
     overlay._jfpCleanup = function () {
       window.removeEventListener('resize', onResizeCols);
+      cleanupMovedPanels(overlay);
     };
     overlay.querySelector('.jfp-sort').addEventListener('change', function (ev) {
       overlayState.sort = ev.target.value; resetAndRender();
@@ -7534,9 +7548,9 @@
         return;
       }
       var typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
-      var tagPanel = overlay.querySelector('.jfp-tag-panel');
-      var actressPanel = overlay.querySelector('.jfp-actress-panel');
-      var openDd = overlay.querySelector('.jfp-dd-panel[style*="block"]');
+      var tagPanel = document.querySelector('.jfp-tag-panel');
+      var actressPanel = document.querySelector('.jfp-actress-panel');
+      var openDd = document.querySelector('.jfp-dd-panel[style*="block"]');
       if (ev.key === 'Escape' && openDd) {
         closeAllDropdowns();
       } else if (ev.key === 'Escape' && actressPanel.style.display !== 'none') {
@@ -7563,7 +7577,7 @@
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('click', onDocClick);
       var tb = document.querySelector('.jfp-toolbar');
-      if (tb) tb.remove();
+      if (tb) { cleanupMovedPanels(tb); tb.remove(); }
       document.body.style.overflow = '';
       rebuildFloatPanel();
       if (onFavouritesPage()) initFavouritesPage(); // 重建工具列（新語言）
@@ -7787,6 +7801,7 @@
     });
     moreWrap.appendChild(moreBtn);
     moreWrap.appendChild(morePanel);
+    moreBtn._jfpPanel = morePanel;
     bar.appendChild(moreWrap);
     var tbLang = makeLangSelect('jfp-lang');
     bar.appendChild(tbLang);
