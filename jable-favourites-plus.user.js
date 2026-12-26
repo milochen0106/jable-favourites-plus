@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.27.1
+// @version      1.28.0
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -25,7 +25,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.27.1';
+    GM_info.script.version) || '1.28.0';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -2649,8 +2649,8 @@
     '切換備份路徑': '改選自動備份要寫入的檔案位置',
     '停用自動備份': '停止自動寫入備份檔，提醒仍可保留',
     '回到收藏介面': '開啟收藏整理介面',
-    '下一部隨機': '依隨機模式與目前範圍抽下一部',
-    '上一部': '回到隨機播放歷史的上一部',
+    '下一部隨機': '依隨機模式與目前範圍抽下一部（快捷鍵 N）',
+    '上一部': '回到隨機播放歷史的上一部（快捷鍵 P）',
     '取消掃描（保留 checkpoint）': '停止掃描，已抓進度保留可續跑',
     '繼續掃描（補完清單）': '從上次進度繼續掃描收藏',
     '重新掃描': '從第一頁重新掃描全部收藏',
@@ -4869,7 +4869,7 @@
       '<option value="shuffle" title="把目前範圍洗牌排隊，依序播完一輪才重洗，不會短期重複">隨機：洗牌佇列</option>' +
       '<option value="pure" title="每次從目前範圍完全隨機抽一部，可能連續抽到同一部">隨機：純隨機</option>' +
       '<option value="weighted" title="依星級加權抽選：星級越高越容易被抽到，未評級權重最低">隨機：等級加權</option></select>' +
-      '<button class="jfp-btn primary jfp-random" data-tip="依目前篩選範圍與隨機模式抽一部">隨機播放（目前範圍）</button>' +
+      '<button class="jfp-btn primary jfp-random" data-tip="依目前篩選範圍與隨機模式抽一部（快捷鍵 R）">隨機播放（目前範圍）</button>' +
       '<button class="jfp-btn jfp-reshuffle" data-tip="清空洗牌佇列，下次隨機重新洗牌">重洗佇列</button>' +
       '<select class="jfp-tools-menu" title="資料夾、分類維護、備份與儲存診斷">' +
       '<option value="">工具 ▾</option>' +
@@ -4905,7 +4905,7 @@
       '</optgroup>' +
       '</select>' +
       '<input type="file" class="jfp-import-file" accept="application/json,.json" style="display:none">' +
-      '<button class="jfp-btn small jfp-close" data-tip="關閉新介面，篩選狀態會保存">關閉</button>' +
+      '<button class="jfp-btn small jfp-close" data-tip="關閉新介面，篩選狀態會保存（Esc）">關閉</button>' +
       '</div>' +
       '</div></div>' +
       '<div class="jfp-grid"></div>' +
@@ -5837,6 +5837,16 @@
         if (getQueue().autoNext) randomNavigate(scopedPool(), getQueue().mode || 'shuffle');
       });
     }
+    document.addEventListener('keydown', function (ev) {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
+      if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+      if (document.querySelector('.jfp-overlay, .jfp-modal-back')) return;
+      if (ev.key === 'n' || ev.key === 'N') {
+        randomNavigate(scopedPool(), getQueue().mode || 'shuffle');
+      } else if (ev.key === 'p' || ev.key === 'P') {
+        previousFromHistory();
+      }
+    });
     document.querySelectorAll('video').forEach(bindEnded);
     new MutationObserver(function () {
       document.querySelectorAll('video').forEach(bindEnded);
