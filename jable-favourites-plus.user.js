@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.28.0
+// @version      1.28.1
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -25,7 +25,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.28.0';
+    GM_info.script.version) || '1.28.1';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -2337,6 +2337,7 @@
       '.jfp-star{background:none;border:none;cursor:pointer;font-size:19px;line-height:1;color:#4a4a58;padding:2px 1px}',
       '.jfp-star.on{color:#ffb400}',
       '.jfp-loadmore{display:block;margin:4px auto 34px}',
+      '.jfp-empty{grid-column:1/-1;text-align:center;color:#9a9aa8;padding:64px 20px;font-size:15px;line-height:1.9;white-space:pre-line}',
       '.jfp-float{position:fixed;right:16px;bottom:16px;z-index:99990;background:rgba(20,20,24,.97);border:1px solid #33333d;border-radius:14px;padding:12px;color:#ececf1;box-shadow:0 10px 34px rgba(0,0,0,.55);font-family:system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif;width:212px}',
       '.jfp-float .jfp-float-title{font-size:12.5px;color:#9a9aa6;margin-bottom:8px}',
       '.jfp-float .jfp-row{margin-top:9px}',
@@ -4797,10 +4798,6 @@
     var existing = document.querySelector('.jfp-overlay');
     if (existing) existing.remove();
     var items = getItems();
-    if (!items.length) {
-      alert('尚無本機收藏資料，請先「掃描全部收藏並匯出」。');
-      return;
-    }
     var savedState = restoreOverlayState();
     if (!savedState) overlayState.shown = RENDER_BATCH;
     overlayState.mode = getQueue().mode || 'shuffle';
@@ -5026,6 +5023,12 @@
         frag.appendChild(card);
       });
       grid.appendChild(frag);
+      if (!list.length) {
+        grid.appendChild(el('div', 'jfp-empty', items.length
+          ? '目前篩選範圍沒有收藏，請放寬搜尋或篩選條件。'
+          : '尚無本機收藏資料。\n請用右上「匯入／匯出 → 匯入 JSON」還原備份，' +
+            '或關閉新介面後按「掃描全部收藏並匯出」。'));
+      }
       loadMore.style.display = list.length > overlayState.shown ? 'block' : 'none';
       loadMore.textContent = '載入更多（已顯示 ' + Math.min(overlayState.shown, list.length) +
         ' / ' + list.length + '）';
