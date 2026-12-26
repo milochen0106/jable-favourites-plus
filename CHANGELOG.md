@@ -2,6 +2,9 @@
 
 本專案所有重要變更都記錄在此，格式依 Keep a Changelog 精神，版本號依 Semantic Versioning。
 
+## 1.28.6
+- 腳本標頭補 `@icon`（內嵌 data URI 圖示：深底紅邊 J＋金星），Tampermonkey 與 Greasy Fork 清單顯示專屬圖示，不再是預設圖。
+
 ## 1.28.5
 - 腳本標頭補英文與簡體中文的 `@name`／`@description`，Greasy Fork 等目錄與不同語系的 Tampermonkey 顯示對應語言名稱與說明。
 
