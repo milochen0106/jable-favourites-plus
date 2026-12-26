@@ -8,6 +8,6 @@
     <polygon points="228,84 236,106 259,106 241,120 248,143 228,129 209,143 216,120 198,106 221,106" fill="#f5b921"/>
   </g>
   <text x="312" y="150" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="64" font-weight="700" fill="#f5f5f7">Jable Favourites Plus</text>
-  <text x="316" y="208" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="30" fill="#b9b9c4">收藏匯出・評級・隨機播放　|　收藏导出・评级・随机播放　|　Export · Ratings · Random</text>
-  <text x="316" y="258" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#8b8b93">Tampermonkey userscript — 繁體中文 / 简体中文 / English</text>
+  <text x="316" y="204" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="28" fill="#b9b9c4">收藏匯出・評級・隨機播放　|　收藏导出・评级・随机播放</text>
+  <text x="316" y="252" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#8b8b93">Export · Ratings · Random — Tampermonkey userscript</text>
 </svg>
