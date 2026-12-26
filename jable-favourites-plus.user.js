@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.27.0
+// @version      1.27.1
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -25,7 +25,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.27.0';
+    GM_info.script.version) || '1.27.1';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -2527,6 +2527,26 @@
       panel.style.left = (current + (8 - rect.left)) + 'px';
     }
   }
+  // 下拉列懸停說明欄：固定定位浮層，靠右緣改放左邊，移開/選取即消失。
+  function attachRowTip(row, text) {
+    if (!text) return;
+    row.addEventListener('mouseenter', function () {
+      hideDropdownTips();
+      var tip = el('div', 'jfp-dd-tip', text);
+      document.body.appendChild(tip);
+      var r = row.getBoundingClientRect();
+      tip.style.left = (r.right + 240 <= window.innerWidth
+        ? r.right + 10
+        : Math.max(8, r.left - 230)) + 'px';
+      tip.style.top = Math.min(
+        Math.max(8, r.top + r.height / 2 - 30),
+        Math.max(8, window.innerHeight - 90)) + 'px';
+      row._jfpTip = tip;
+    });
+    row.addEventListener('mouseleave', function () {
+      if (row._jfpTip) { row._jfpTip.remove(); row._jfpTip = null; }
+    });
+  }
   function closeAllDropdowns(except) {
     hideDropdownTips();
     document.querySelectorAll('.jfp-dd-panel').forEach(function (panel) {
@@ -2555,25 +2575,7 @@
         (opt.value === select.value ? ' selected' : ''),
         labelOf(opt));
       row.type = 'button';
-      if (opt.title) {
-        row.addEventListener('mouseenter', function () {
-          hideDropdownTips();
-          var tip = el('div', 'jfp-dd-tip', opt.title);
-          document.body.appendChild(tip);
-          var r = row.getBoundingClientRect();
-          // 右邊放不下就改放左邊，避免說明欄被視窗裁切
-          tip.style.left = (r.right + 240 <= window.innerWidth
-            ? r.right + 10
-            : Math.max(8, r.left - 230)) + 'px';
-          tip.style.top = Math.min(
-            Math.max(8, r.top + r.height / 2 - 30),
-            Math.max(8, window.innerHeight - 90)) + 'px';
-          row._jfpTip = tip;
-        });
-        row.addEventListener('mouseleave', function () {
-          if (row._jfpTip) { row._jfpTip.remove(); row._jfpTip = null; }
-        });
-      }
+      attachRowTip(row, opt.title);
       row.addEventListener('click', function () {
         hideDropdownTips();
         panel.style.display = 'none';
@@ -2597,6 +2599,9 @@
       btn.appendChild(document.createTextNode(current ? labelOf(current) : ''));
       var chev = el('span', 'jfp-dd-chevron', '▾');
       btn.appendChild(chev);
+    }
+    if (select.title && select.title.length > 4) {
+      btn.setAttribute('data-tip', select.title);
     }
     btn.setAttribute('aria-haspopup', 'listbox');
     btn.setAttribute('aria-expanded', 'false');
@@ -2632,8 +2637,8 @@
     '開啟新介面': '開啟收藏整理介面：搜尋、篩選、評級、分類',
     '同步收藏': '同步站方新收藏；若本機比站方多，會提示檢查取消收藏',
     '隨機播放': '從本機收藏隨機抽一部播放',
-    '更多工具': '診斷計數、偵測預覽格式、清除本機資料',
-    '工具': '女優稽核、補抓標籤、修復女優名、備份設定',
+    '更多工具': '站方頁面診斷與清除本機資料',
+    '工具': '資料夾、分類維護、備份與儲存診斷',
     '匯入／匯出': '匯出 Excel/CSV/JSON/TXT/圖片包，或匯入 JSON 備份',
     '隨機抽一部': '依目前篩選範圍與隨機模式抽一部',
     '換一批': '重新洗牌隨機佇列',
@@ -2642,7 +2647,15 @@
     '立即匯出 JSON': '下載完整 JSON 備份（評級、資料夾、分類）',
     '立即匯出 JSON 備份': '下載完整 JSON 備份（評級、資料夾、分類）',
     '切換備份路徑': '改選自動備份要寫入的檔案位置',
-    '停用自動備份': '停止自動寫入備份檔，提醒仍可保留'
+    '停用自動備份': '停止自動寫入備份檔，提醒仍可保留',
+    '回到收藏介面': '開啟收藏整理介面',
+    '下一部隨機': '依隨機模式與目前範圍抽下一部',
+    '上一部': '回到隨機播放歷史的上一部',
+    '取消掃描（保留 checkpoint）': '停止掃描，已抓進度保留可續跑',
+    '繼續掃描（補完清單）': '從上次進度繼續掃描收藏',
+    '重新掃描': '從第一頁重新掃描全部收藏',
+    '重新掃描全部': '從第一頁重新掃描全部收藏',
+    '取消': '關閉視窗，不更動資料'
   };
   function applyButtonTip(btn) {
     var label = (btn.textContent || '').replace(/\s*▾\s*$/, '').trim();
@@ -4830,7 +4843,7 @@
       '<option value="gt180">3 小時以上</option></select>' +
       '<select class="jfp-folder-filter"><option value="all">全部資料夾</option></select>' +
       '<div class="jfp-actress-wrap">' +
-      '<button type="button" class="jfp-btn jfp-actress-btn">全部女優 ▾</button>' +
+      '<button type="button" class="jfp-btn jfp-actress-btn" data-tip="依女優篩選收藏">全部女優 ▾</button>' +
       '<div class="jfp-actress-panel" style="display:none">' +
       '<input type="search" class="jfp-tag-search jfp-actress-search" placeholder="搜尋女優…">' +
       '<label class="jfp-tag-row"><input type="checkbox" class="jfp-multi-only">' +
@@ -4839,7 +4852,7 @@
       '<div class="jfp-actress-list"></div>' +
       '</div></div>' +
       '<div class="jfp-tag-wrap">' +
-      '<button type="button" class="jfp-btn jfp-tag-btn">標籤（全部）▾</button>' +
+      '<button type="button" class="jfp-btn jfp-tag-btn" data-tip="依站方標籤篩選，可多選（AND）">標籤（全部）▾</button>' +
       '<div class="jfp-tag-panel" style="display:none">' +
       '<div class="jfp-tag-head"><span>同時擁有全部勾選標籤（AND）</span>' +
       '<button type="button" class="jfp-btn small jfp-tag-clear">清除</button></div>' +
@@ -4848,17 +4861,17 @@
       '<span class="jfp-tag-name">未分類／未抓取</span></label>' +
       '<div class="jfp-tag-list"></div>' +
       '</div></div>' +
-      '<select class="jfp-cols">' +
+      '<select class="jfp-cols" title="每列卡片數（3／4／5 欄）">' +
       '<option value="3">3 欄</option><option value="4">4 欄</option><option value="5">5 欄</option></select>' +
       '</div>' +
       '<div class="jfp-actions">' +
-      '<select class="jfp-mode">' +
+      '<select class="jfp-mode" title="隨機播放模式，選項各有說明">' +
       '<option value="shuffle" title="把目前範圍洗牌排隊，依序播完一輪才重洗，不會短期重複">隨機：洗牌佇列</option>' +
       '<option value="pure" title="每次從目前範圍完全隨機抽一部，可能連續抽到同一部">隨機：純隨機</option>' +
       '<option value="weighted" title="依星級加權抽選：星級越高越容易被抽到，未評級權重最低">隨機：等級加權</option></select>' +
-      '<button class="jfp-btn primary jfp-random">隨機播放（目前範圍）</button>' +
-      '<button class="jfp-btn jfp-reshuffle">重洗佇列</button>' +
-      '<select class="jfp-tools-menu" title="工具">' +
+      '<button class="jfp-btn primary jfp-random" data-tip="依目前篩選範圍與隨機模式抽一部">隨機播放（目前範圍）</button>' +
+      '<button class="jfp-btn jfp-reshuffle" data-tip="清空洗牌佇列，下次隨機重新洗牌">重洗佇列</button>' +
+      '<select class="jfp-tools-menu" title="資料夾、分類維護、備份與儲存診斷">' +
       '<option value="">工具 ▾</option>' +
       '<optgroup label="收藏管理">' +
       '<option value="folders" title="建立、改名、刪除資料夾，把收藏分類歸檔">管理資料夾</option>' +
@@ -4877,7 +4890,7 @@
       '</optgroup>' +
       '</select>' +
       '<span class="jfp-spacer"></span>' +
-      '<select class="jfp-io-menu" title="匯入／匯出">' +
+      '<select class="jfp-io-menu" title="匯出 Excel/CSV/JSON/TXT/圖片包，或匯入 JSON 備份">' +
       '<option value="">匯入／匯出 ▾</option>' +
       '<optgroup label="匯出">' +
       '<option value="xlsx-img" title="每部嵌封面縮圖的 Excel，檔案較大">Excel（含圖片）</option>' +
@@ -4892,7 +4905,7 @@
       '</optgroup>' +
       '</select>' +
       '<input type="file" class="jfp-import-file" accept="application/json,.json" style="display:none">' +
-      '<button class="jfp-btn small jfp-close">關閉</button>' +
+      '<button class="jfp-btn small jfp-close" data-tip="關閉新介面，篩選狀態會保存">關閉</button>' +
       '</div>' +
       '</div></div>' +
       '<div class="jfp-grid"></div>' +
@@ -5712,13 +5725,16 @@
     var morePanel = el('div', 'jfp-dd-panel up');
     morePanel.style.display = 'none';
     [
-      ['診斷計數', '', diagCounts],
-      ['偵測預覽格式', '', diagPreview],
-      ['儲存診斷', '', storageDiagnosticModal],
-      ['清除本機資料', 'danger', clearLocalData]
+      ['診斷計數', '', diagCounts,
+        '檢查本頁卡片觀看／愛心數解析是否正確（回報問題用）'],
+      ['偵測預覽格式', '', diagPreview,
+        '檢查本頁封面 hover 預覽網址格式（回報問題用）'],
+      ['清除本機資料', 'danger', clearLocalData,
+        '刪除本機收藏快取、評級與分類（雙重確認，站方收藏不受影響）']
     ].forEach(function (entry) {
       var row = el('button', 'jfp-dd-row' + (entry[1] ? ' ' + entry[1] : ''), entry[0]);
       row.type = 'button';
+      attachRowTip(row, entry[3]);
       row.addEventListener('click', function () {
         hideDropdownTips();
         morePanel.style.display = 'none';
