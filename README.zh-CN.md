@@ -40,6 +40,8 @@
 4. 先按「扫描全部收藏并导出」，完成后建议立刻导出 JSON 备份。
 5. 旧版使用者更新后会依序跳出储存迁移视窗（三阶段），照指示先导出 JSON 备份再确认即可；也可延后，从「工具→储存诊断」开始。
 
+**Safari（iOS／macOS）**：安装 App Store 的 Userscripts app，在 app 内以 raw 链接 `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js` 新增脚本，并允许它在 jable.tv 执行。该环境的 GM 储存为非同步，工具会自动退回 `localStorage`（容量较小、清除网站数据会遗失，请定期导出 JSON 备份），自动备份的档案模式也不支援。Safari 未实机验证。
+
 ## 隐私与请求行为
 
 - 所有数据（收藏清单、评级、资料夹、女优／标签快取）只存在你的浏览器本机，不传送到任何第三方伺服器。储存迁移三阶段（v1.25.0 双写 → v1.26.0 切换读取 → v1.27.0 清除旧副本）完成后，数据只存 Tampermonkey 储存（`GM_setValue`，站方脚本读不到、不受 `localStorage` 配额限制）；可在「工具→储存诊断」查看各键状态或恢复 `localStorage` 镜像。

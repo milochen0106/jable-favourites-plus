@@ -658,5 +658,37 @@ console.log('Storage migration tests passed.');
   console.log('v1.31.2 audit-fix tests passed.');
 })();
 
+// --- Safari Userscripts: async (Promise) GM API must fall back to localStorage ---
+(function () {
+  const local = new Map();
+  let gmWrites = 0;
+  global.localStorage = {
+    getItem: k => (local.has(k) ? local.get(k) : null),
+    setItem: (k, v) => local.set(k, String(v)),
+    removeItem: k => local.delete(k)
+  };
+  // quoid/userscripts style: every GM call returns a Promise
+  global.GM_setValue = () => { gmWrites++; return Promise.resolve(); };
+  global.GM_getValue = (k, d) => Promise.resolve(d);
+  global.GM_deleteValue = () => Promise.resolve();
+  global.GM_listValues = () => Promise.resolve([]);
+  delete require.cache[require.resolve('../jable-favourites-plus.user.js')];
+  const s = require('../jable-favourites-plus.user.js');
+
+  assert.strictEqual(s.gmStorageAvailable(), false,
+    'async GM must not be judged sync-available');
+  assert.strictEqual(s.dualWriteEnabled(), false);
+  // reads/writes go to localStorage only, never "[object Promise]"
+  assert.strictEqual(s.saveJSON('jfp_ratings_v1', { a: 5 }), true);
+  assert.deepStrictEqual(s.loadJSON('jfp_ratings_v1', {}), { a: 5 });
+  s.setRaw('jfp_cols', '4');
+  assert.strictEqual(s.getRaw('jfp_cols'), '4');
+  assert.strictEqual(local.get('jfp_cols'), '4');
+  s.removeRaw('jfp_cols');
+  assert.strictEqual(local.has('jfp_cols'), false);
+  assert.strictEqual(gmWrites, 0, 'async GM must never be written to');
+  console.log('Async GM (Safari Userscripts) fallback tests passed.');
+})();
+
 // toast timers from mock tests would otherwise hold the process ~4s
 process.exit(0);

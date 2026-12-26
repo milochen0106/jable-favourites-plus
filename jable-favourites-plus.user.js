@@ -11,7 +11,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.31.2
+// @version      1.31.3
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -32,7 +32,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.31.2';
+    GM_info.script.version) || '1.31.3';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -880,13 +880,25 @@
    * 再鏡像回 localStorage。狀態以 phase='dual' + readSource 區分，
    * 這樣裝回 v1.25.0 仍會雙寫、讀 localStorage 鏡像，回滾不丟資料，
    * 之後再升級兩邊仍一致。GM 缺鍵或損壞時自動退回 localStorage 並修復。
-   * 無 GM 儲存的環境（例如 Greasemonkey 4）自動退回純 localStorage。
+   * 無同步 GM 儲存的環境（例如 Greasemonkey 4，或 Safari Userscripts
+   * app 的非同步 Promise 版 GM API）自動退回純 localStorage。
    * ============================================================ */
   var jsonCache = {}; // {key:{raw,value}}：raw 未變就不重複 JSON.parse 大物件
+  var gmSyncProbeCache = null; // null=未探測；探測結果快取，避免每次讀寫都呼叫
   function gmStorageAvailable() {
-    return typeof GM_setValue === 'function' &&
-      typeof GM_getValue === 'function' &&
-      typeof GM_deleteValue === 'function';
+    if (typeof GM_setValue !== 'function' ||
+        typeof GM_getValue !== 'function' ||
+        typeof GM_deleteValue !== 'function') return false;
+    if (gmSyncProbeCache !== null) return gmSyncProbeCache;
+    // 同步探測（只讀不寫）：Safari Userscripts 的 GM_getValue 回傳
+    // Promise，若誤判可用，讀到的會是 "[object Promise]" 而非資料。
+    try {
+      var probe = GM_getValue('__jfp_gm_probe__', null);
+      gmSyncProbeCache = !(probe && typeof probe.then === 'function');
+    } catch (e) {
+      gmSyncProbeCache = false;
+    }
+    return gmSyncProbeCache;
   }
   function getRawLocal(key) {
     try { return localStorage.getItem(key); } catch (e) { return null; }
@@ -895,6 +907,8 @@
     if (!gmStorageAvailable()) return null;
     try {
       var v = GM_getValue(key, null);
+      // 雙保險：非同步 GM 回傳 thenable 時絕不 String() 成假資料
+      if (v && typeof v.then === 'function') return null;
       return v === undefined || v === null ? null : String(v);
     } catch (e) { return null; }
   }

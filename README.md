@@ -40,6 +40,8 @@
 4. 先按「掃描全部收藏並匯出」，完成後建議立刻匯出 JSON 備份。
 5. 舊版使用者更新後會依序跳出儲存遷移視窗（三階段），照指示先匯出 JSON 備份再確認即可；也可延後，從「工具→儲存診斷」開始。
 
+**Safari（iOS／macOS）**：安裝 App Store 的 Userscripts app，在 app 內以 raw 連結 `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js` 新增腳本，並允許它在 jable.tv 執行。該環境的 GM 儲存為非同步，工具會自動退回 `localStorage`（容量較小、清除網站資料會遺失，請定期匯出 JSON 備份），自動備份的檔案模式也不支援。Safari 未實機驗證。
+
 ## 隱私與請求行為
 
 - 所有資料（收藏清單、評級、資料夾、女優／標籤快取）只存在你的瀏覽器本機，不傳送到任何第三方伺服器。儲存遷移三階段（v1.25.0 雙寫 → v1.26.0 切換讀取 → v1.27.0 清除舊副本）完成後，資料只存 Tampermonkey 儲存（`GM_setValue`，站方腳本讀不到、不受 `localStorage` 配額限制）；可在「工具→儲存診斷」查看各鍵狀態或恢復 `localStorage` 鏡像。

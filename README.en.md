@@ -40,6 +40,8 @@ Adds the collection-management features Jable doesn't have: **full favourites sc
 4. Run "掃描全部收藏並匯出" (scan all favourites and export) first, then export a JSON backup right away.
 5. Upgrading from an older version shows the three-phase storage migration dialogs in order; export a JSON backup and confirm as instructed, or postpone and start later from "Tools → Storage diagnostics".
 
+**Safari (iOS / macOS)**: install the Userscripts app from the App Store, add the script inside the app from the raw link `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js`, and allow it to run on jable.tv. GM storage there is asynchronous, so the tool automatically falls back to `localStorage` (smaller quota, lost when site data is cleared — export a JSON backup regularly), and auto-backup file modes are not supported. Safari is not device-tested.
+
 ## Privacy and request behaviour
 
 - All data (favourites list, ratings, folders, actress/tag cache) stays in your browser and is never sent to any third-party server. After the three-phase storage migration (v1.25.0 dual-write → v1.26.0 switch reads → v1.27.0 delete old copy), data lives only in Tampermonkey storage (`GM_setValue`: unreadable by site scripts, not bound by the `localStorage` quota); check per-key status or restore the `localStorage` mirror under "Tools → Storage diagnostics".
