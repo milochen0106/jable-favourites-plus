@@ -1,0 +1,11 @@
+# Local delivery copy (byte-identical to the .user.js, for manual install)
+*.user.txt
+# Personal data / exports must never be committed
+*.json
+!package.json
+exports/
+backups/
+.DS_Store
+
+# Outdated local prototype, not part of the release
+prototype.html

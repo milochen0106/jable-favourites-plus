@@ -1,0 +1,60 @@
+# Jable Favourites Plus
+
+[![CI](https://github.com/milochen0106/jable-favourites-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/milochen0106/jable-favourites-plus/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-1.21.0-blue)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+替 Jable 會員收藏補上站方沒有的整理功能：**全量掃描、女優／標籤分類與稽核、搜尋篩選、五星評級、資料夾、多人共演篩選、隨機播放、hover 預覽、多格式匯出**。
+
+> 非官方工具，與 Jable 無關聯、未獲其背書。僅供已成年使用者整理自己帳號的收藏；請遵守站方服務條款與當地法律。
+
+## 功能
+
+- **掃描全部收藏**：逐頁讀取、checkpoint 續跑、完成後核對筆數，不假裝成功；之後自動同步新收藏。
+- **女優／標籤資料**：逐部抓取站方女優與標籤（單線節流、限流即停、可取消續跑）；女優以站方 ID 認定同一人，同名不同人分開列。
+- **女優稽核**：本機一次列出未解析、同名多 ID、同 ID 多名、疑似截斷 ID 等問題，可一鍵重抓可疑影片修正。
+- **手動歸類**：逐部補／刪女優名與標籤（含自創標籤），自動抓取不會覆蓋手動資料。
+- **新介面**：搜尋、等級／片長／資料夾／女優（可搜尋面板）／標籤複選 AND／多人共演篩選、多種排序、hover 封面預覽、篩選與捲動狀態保存。
+- **評級與資料夾**：五星喜愛等級、多資料夾歸類，皆存本機。
+- **隨機播放**：洗牌佇列／純隨機／等級加權，只從目前篩選範圍抽；影片頁有浮動面板可下一部／上一部／評級。
+- **匯出／匯入**：Excel（含嵌圖）、CSV、JSON 完整備份、TXT、封面圖片包 ZIP；JSON 可匯入還原評級、資料夾與分類資料。
+- **備份提醒／自動備份**：同步到新收藏或資料變更且尚未備份時提醒匯出 JSON；可指定一個檔案，之後自動把最新 JSON 寫入該檔（Chromium 系瀏覽器），不支援的瀏覽器退回自動下載。
+
+## 安裝
+
+1. 安裝 Tampermonkey（Chrome／Edge／Firefox／Vivaldi 皆可）。
+2. 開啟本 repo 的 `jable-favourites-plus.user.js` raw 連結，Tampermonkey 會跳出安裝確認；或在 Tampermonkey 新增指令碼後貼上完整內容。
+3. 登入 Jable 並開啟會員收藏頁，畫面下方出現「收藏增強」工具列即成功。
+4. 先按「掃描全部收藏並匯出」，完成後建議立刻匯出 JSON 備份。
+
+## 隱私與請求行為
+
+- 所有資料（收藏清單、評級、資料夾、女優／標籤快取）只存在你的瀏覽器 `localStorage`，不傳送到任何第三方伺服器。
+- 腳本僅向 `jable.tv` 與其 CDN（`assets-cdn.jable.tv`、`assets.jable.tv`）發送請求：掃描分頁、逐部抓女優／標籤、hover 預覽與圖片匯出。
+- 批次抓取一律**單線、保守間隔**（約 1.8–2.8 秒／請求），遇到 429／403／Cloudflare 1015 立即全停並保留進度。請勿自行改成平行抓取，可能導致帳號／IP 被站方暫時封鎖。
+- 不處理帳號密碼、不新增／刪除／移動站方收藏、不下載影片本體。
+- 共用電腦注意：本機快取含你的收藏標題清單，用完請從「更多工具」清除本機資料（雙重確認）。
+
+## 已知限制
+
+- 站方改版（DOM 結構、網址格式）可能使解析失效；工具內建診斷（女優稽核、驗證解析、偵測預覽格式）協助回報問題。
+- 評級、資料夾、手動歸類只存在本機，清除瀏覽器資料即遺失——**JSON 匯出就是你的備份**，請定期匯出。
+- Excel 嵌圖版檔案較大（每部一張封面）；舊版 Excel 請用嵌圖版而非公式版。
+- 介面目前僅繁體中文；主要在 Chromium 系瀏覽器（Vivaldi）驗證，Firefox／Safari 未完整測試。
+
+## 開發
+
+```bash
+node --check jable-favourites-plus.user.js   # 語法檢查
+node tests/run-tests.js                      # 純函式合成測試
+```
+
+單一 userscript 檔案交付（`jable-favourites-plus.user.js`），無建置步驟。貢獻前請讀 [CONTRIBUTING.md](CONTRIBUTING.md)，安全問題見 [SECURITY.md](SECURITY.md)。
+
+## 授權
+
+[MIT](LICENSE)
+
+## 版本歷史
+
+每個版本的變更見 [CHANGELOG.md](CHANGELOG.md)。行為變更會 bump 版本號，Tampermonkey 依 `@updateURL` 自動檢查更新；更新不會清除本機資料。
