@@ -11,7 +11,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus-mobile.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus-mobile.user.js
-// @version      1.32.1
+// @version      1.32.2
 // @description  【手機版】Jable 會員收藏增強（窄螢幕橫移版面，資料與桌面版分開、靠 JSON 互通）：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  [Mobile] Jable favourites manager (narrow-screen layout; data separate from desktop, sync via JSON): full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  【手机版】Jable 会员收藏增强（窄屏横移版面，数据与桌面版分开、靠 JSON 互通）：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -32,7 +32,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.32.1';
+    GM_info.script.version) || '1.32.2';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -868,7 +868,8 @@
       enableDualWrite: enableDualWrite, switchReadToGM: switchReadToGM,
       finishPhaseC: finishPhaseC, restoreLocalMirror: restoreLocalMirror,
       readFromGM: readFromGM, getRaw: getRaw, storageSnapshot: storageSnapshot,
-      hideDropdownTips: hideDropdownTips, panelSheetStyles: panelSheetStyles
+      hideDropdownTips: hideDropdownTips, panelSheetStyles: panelSheetStyles,
+      colOptionsForWidth: colOptionsForWidth, effectiveCols: effectiveCols
     };
   }
   if (typeof document === 'undefined') return; // 非瀏覽器環境只匯出純函式
@@ -2701,6 +2702,17 @@
   }
   // 手機下拉面板 bottom sheet 樣式（純函式供測試）：貼底全寬、不跟隨按鈕，
   // 捲動/鍵盤彈出都不影響位置，也不會被橫向捲動列裁切。
+  // 欄數選項依寬度：手機（≤640px）只給 2/3 欄（暫不支援橫向），
+  // 桌面與 iPad（>640px）維持 2–5 欄。純函式供測試。
+  function colOptionsForWidth(width) {
+    return width <= 640 ? ['2', '3'] : ['2', '3', '4', '5'];
+  }
+  function effectiveCols(value, width) {
+    var n = +value || (width <= 640 ? 2 : 4);
+    return width <= 640
+      ? Math.min(Math.max(n, 2), 3)
+      : Math.min(Math.max(n, 2), 5);
+  }
   function panelSheetStyles() {
     return {
       position: 'fixed', left: '8px', right: '8px',
@@ -2956,6 +2968,7 @@
   "檢查取消收藏": "Check unfavourites",
   "檢查同名不同人、缺名、疑似錯誤 ID 等分類問題": "Check same-name different people, missing names, suspected wrong IDs",
   "每列卡片數（2／3／4／5 欄）": "Cards per row (2/3/4/5 columns)",
+  "每列卡片數（2／3 欄）": "Cards per row (2/3 columns)",
   "每次從目前範圍完全隨機抽一部，可能連續抽到同一部": "Fully random pick from the current scope each time; repeats possible",
   "每部嵌封面縮圖的 Excel，檔案較大": "Excel with an embedded cover per video; larger file",
   "清空洗牌佇列，下次隨機重新洗牌": "Clear the shuffle queue; next random reshuffles",
@@ -3079,6 +3092,7 @@
   "檢查取消收藏": "检查取消收藏",
   "檢查同名不同人、缺名、疑似錯誤 ID 等分類問題": "检查同名不同人、缺名、疑似错误 ID 等分类问题",
   "每列卡片數（2／3／4／5 欄）": "每列卡片数（2／3／4／5 栏）",
+  "每列卡片數（2／3 欄）": "每列卡片数（2／3 栏）",
   "每次從目前範圍完全隨機抽一部，可能連續抽到同一部": "每次从目前范围完全随机抽一部，可能连续抽到同一部",
   "每部嵌封面縮圖的 Excel，檔案較大": "每部嵌封面缩图的 Excel，档案较大",
   "清空洗牌佇列，下次隨機重新洗牌": "清空洗牌队列，下次随机重新洗牌",
@@ -3976,6 +3990,7 @@
     "檢查取消收藏": "お気に入り解除をチェック",
     "檢查同名不同人、缺名、疑似錯誤 ID 等分類問題": "同名の別人・名前欠落・誤りの疑いがあるIDなどの分類問題をチェック",
     "每列卡片數（2／3／4／5 欄）": "1行あたりのカード数（2／3／4／5列）",
+    "每列卡片數（2／3 欄）": "1行あたりのカード数（2／3列）",
     "每次從目前範圍完全隨機抽一部，可能連續抽到同一部": "毎回現在の範囲から完全ランダムに1本抽選。同じものが連続する場合あり",
     "每部嵌封面縮圖的 Excel，檔案較大": "各作品にカバー画像サムネイルを埋め込んだExcel。ファイルサイズ大きめ",
     "清空洗牌佇列，下次隨機重新洗牌": "シャッフルキューを空にし、次回ランダム時に再シャッフル",
@@ -6892,6 +6907,12 @@
     overlay.querySelector('.jfp-sort').value = overlayState.sort;
     overlay.querySelector('.jfp-lang').value = getLang();
     var storedCols = getRaw('jfp_cols');
+    if (window.innerWidth <= 640) {
+      // 手機欄數選單只留 2/3 欄；enhance 前先移除，label 才同步
+      overlay.querySelectorAll('.jfp-cols option[value="4"],' +
+        '.jfp-cols option[value="5"]').forEach(function (opt) { opt.remove(); });
+      overlay.querySelector('.jfp-cols').title = t('每列卡片數（2／3 欄）');
+    }
     overlay.querySelector('.jfp-cols').value =
       (['2', '3', '4', '5'].indexOf(storedCols) !== -1 &&
         !(window.innerWidth <= 640 && +storedCols > 3))
@@ -7230,9 +7251,11 @@
     }
     refreshFilterOptions();
     overlay.querySelector('.jfp-lang').value = getLangPref();
+    var colsDropdown = null;
     ['.jfp-rating-filter', '.jfp-sort', '.jfp-dur-filter', '.jfp-cols',
      '.jfp-mode', '.jfp-tools-menu', '.jfp-io-menu', '.jfp-lang'].forEach(function (sel) {
-      enhanceSelect(overlay.querySelector(sel));
+      var dd = enhanceSelect(overlay.querySelector(sel));
+      if (sel === '.jfp-cols') colsDropdown = dd;
     });
     folderDropdown = enhanceSelect(overlay.querySelector('.jfp-folder-filter'));
     document.querySelector('.jfp-tag-btn').setAttribute('aria-haspopup', 'true');
@@ -7337,23 +7360,51 @@
       overlayState.durFilter = ev.target.value; resetAndRender();
     });
     var colsSelect = overlay.querySelector('.jfp-cols');
+    // 存過 4/5 欄在手機被迫顯示 2 欄：不覆寫儲存值，回到桌面/iPad 寬度還原
+    var colsForcedMobile = window.innerWidth <= 640 && +storedCols > 3;
     function applyCols() {
-      if (window.innerWidth > 860) {
-        grid.style.gridTemplateColumns = 'repeat(' + colsSelect.value + ',1fr)';
-      } else if (window.innerWidth <= 640) {
-        // 手機最多 3 欄，避免卡片被壓壞；預設 2 欄
-        grid.style.gridTemplateColumns =
-          'repeat(' + Math.min(+colsSelect.value || 2, 3) + ',1fr)';
-      } else {
-        grid.style.gridTemplateColumns = '';
+      // >640px（含 iPad 直向）一律照選單欄數，不再被 860px CSS 蓋掉
+      grid.style.gridTemplateColumns =
+        'repeat(' + effectiveCols(colsSelect.value, window.innerWidth) + ',1fr)';
+    }
+    function syncColOptions() {
+      var mobile = window.innerWidth <= 640;
+      var want = colOptionsForWidth(window.innerWidth);
+      var prev = colsSelect.value;
+      var have = Array.prototype.map.call(colsSelect.options,
+        function (o) { return o.value; });
+      if (have.join(',') !== want.join(',')) {
+        colsSelect.innerHTML = want.map(function (v) {
+          return '<option value="' + v + '">' + t(v + ' 欄') + '</option>';
+        }).join('');
       }
+      if (mobile && +prev > 3) {
+        colsForcedMobile = true;
+        colsSelect.value = '2';
+      } else if (!mobile && colsForcedMobile) {
+        colsSelect.value = ['2', '3', '4', '5'].indexOf(storedCols) !== -1
+          ? storedCols : '4';
+        colsForcedMobile = false;
+      } else {
+        colsSelect.value = want.indexOf(prev) !== -1 ? prev : (mobile ? '2' : '4');
+      }
+      colsSelect.title = t(mobile
+        ? '每列卡片數（2／3 欄）' : '每列卡片數（2／3／4／5 欄）');
+      if (colsDropdown) {
+        var ddBtn = colsDropdown.wrap.querySelector('.jfp-dd-btn');
+        if (ddBtn) ddBtn.setAttribute('data-tip', colsSelect.title);
+        colsDropdown.rebuild(); // value 先設好再 rebuild，label 才同步
+      }
+      applyCols();
     }
     colsSelect.addEventListener('change', function () {
+      storedCols = colsSelect.value;
+      colsForcedMobile = false;
       setRaw('jfp_cols', colsSelect.value);
       applyCols();
     });
     applyCols();
-    function onResizeCols() { if (overlay.isConnected) applyCols(); }
+    function onResizeCols() { if (overlay.isConnected) syncColOptions(); }
     window.addEventListener('resize', onResizeCols);
     overlay._jfpCleanup = function () {
       window.removeEventListener('resize', onResizeCols);

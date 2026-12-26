@@ -42,7 +42,7 @@
 
 **Safari（iOS／macOS）**：安裝 App Store 的 Userscripts app，在 app 內以 raw 連結 `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js` 新增腳本，並允許它在 jable.tv 執行。該環境的 GM 儲存為非同步，工具會自動退回 `localStorage`（容量較小、清除網站資料會遺失，請定期匯出 JSON 備份），自動備份的檔案模式也不支援。Safari 未實機驗證。
 
-**手機版**：同 repo 另有 [`jable-favourites-plus-mobile.user.js`](jable-favourites-plus-mobile.user.js)（raw 連結 `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus-mobile.user.js`）。窄螢幕（≤640px）工具列、篩選列與動作列改單排橫向捲動，卡片預設 2 欄，盡量不擋影片；主檔在窄螢幕也有相同版面。手機版是獨立腳本，**資料與桌面版分開**，互通靠桌面匯出 JSON、手機「匯入／匯出 → 匯入 JSON」（反之亦然）。
+**手機版**：同 repo 另有 [`jable-favourites-plus-mobile.user.js`](jable-favourites-plus-mobile.user.js)（raw 連結 `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus-mobile.user.js`）。窄螢幕（≤640px）工具列、篩選列與動作列改單排橫向捲動，卡片預設 2 欄（欄數只提供 2／3 欄，暫不支援橫向畫面；iPad 與桌面維持 2–5 欄），盡量不擋影片；主檔在窄螢幕也有相同版面。手機版是獨立腳本，**資料與桌面版分開**，互通靠桌面匯出 JSON、手機「匯入／匯出 → 匯入 JSON」（反之亦然）。
 
 iOS Safari 安裝步驟：
 

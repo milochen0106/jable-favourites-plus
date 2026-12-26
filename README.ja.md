@@ -42,7 +42,7 @@ Jable 会員のお気に入りに、サイト側にない整理機能を追加�
 
 **Safari（iOS／macOS）**：App Store の Userscripts アプリをインストールし、アプリ内で raw リンク `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js` からスクリプトを追加して、jable.tv での実行を許可してください。その環境の GM ストレージは非同期のため、ツールは自動的に `localStorage` にフォールバックします（容量が小さく、サイトデータ削除で失われるため、定期的に JSON バックアップをエクスポートしてください）。自動バックアップのファイルモードも未対応です。Safari は実機未検証です。
 
-**モバイル版**：同じ repo に [`jable-favourites-plus-mobile.user.js`](jable-favourites-plus-mobile.user.js)（raw リンク `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus-mobile.user.js`）もあります。狭い画面（≤640px）ではツールバー・フィルター行・アクション行が横スクロールの1行になり、カードは既定2列で、動画をできるだけ隠しません。本体ファイルにも同じ狭画面レイアウトがあります。モバイル版は独立スクリプトで**データはデスクトップ版と分離**しており、デスクトップで JSON をエクスポートし、モバイルの「インポート／エクスポート → JSON をインポート」で移行します（逆も同様）。
+**モバイル版**：同じ repo に [`jable-favourites-plus-mobile.user.js`](jable-favourites-plus-mobile.user.js)（raw リンク `https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus-mobile.user.js`）もあります。狭い画面（≤640px）ではツールバー・フィルター行・アクション行が横スクロールの1行になり、カードは既定2列（列数は2／3列のみ、横向き画面は当面未対応；iPad とデスクトップは2–5列のまま）で、動画をできるだけ隠しません。本体ファイルにも同じ狭画面レイアウトがあります。モバイル版は独立スクリプトで**データはデスクトップ版と分離**しており、デスクトップで JSON をエクスポートし、モバイルの「インポート／エクスポート → JSON をインポート」で移行します（逆も同様）。
 
 iOS Safari へのインストール手順：
 

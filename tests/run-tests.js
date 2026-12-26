@@ -736,5 +736,28 @@ console.log('Storage migration tests passed.');
   console.log('Mobile dropdown sheet tests passed.');
 })();
 
+// --- Column options by width (mobile 2/3 only, iPad/desktop 2-5) ---
+(function () {
+  assert.deepStrictEqual(m.colOptionsForWidth(390), ['2', '3']);
+  assert.deepStrictEqual(m.colOptionsForWidth(640), ['2', '3']);
+  assert.deepStrictEqual(m.colOptionsForWidth(641), ['2', '3', '4', '5']);
+  assert.deepStrictEqual(m.colOptionsForWidth(820), ['2', '3', '4', '5']); // iPad portrait
+  assert.deepStrictEqual(m.colOptionsForWidth(1440), ['2', '3', '4', '5']);
+  assert.strictEqual(m.effectiveCols('5', 390), 3);
+  assert.strictEqual(m.effectiveCols('2', 390), 2);
+  assert.strictEqual(m.effectiveCols('4', 820), 4);
+  assert.strictEqual(m.effectiveCols('5', 1440), 5);
+  assert.strictEqual(m.effectiveCols('', 390), 2);
+  assert.strictEqual(m.effectiveCols('', 1440), 4);
+  const fs = require('fs');
+  const path = require('path');
+  const main = fs.readFileSync(
+    path.join(__dirname, '..', 'jable-favourites-plus.user.js'), 'utf8');
+  assert.ok(main.includes('syncColOptions'), 'resize must sync column options');
+  assert.ok(!main.includes('window.innerWidth > 860'),
+    'iPad portrait must not be capped by the 860px branch');
+  console.log('Column options tests passed.');
+})();
+
 // toast timers from mock tests would otherwise hold the process ~4s
 process.exit(0);
