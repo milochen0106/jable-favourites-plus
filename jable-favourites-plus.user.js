@@ -11,7 +11,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.31.0
+// @version      1.31.1
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -32,7 +32,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.31.0';
+    GM_info.script.version) || '1.31.1';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -2750,6 +2750,7 @@
   "隨機：純隨機": "Random: pure",
   "驗證解析（3部）": "Verify parser (3)",
   "介面語言": "Interface language",
+  "跟隨系統": "Follow system",
   "掃描全部收藏並匯出": "Scan all favourites & export",
   "開啟新介面": "Open interface",
   "同步收藏": "Sync favourites",
@@ -2867,6 +2868,7 @@
   "隨機：純隨機": "随机：纯随机",
   "驗證解析（3部）": "验证解析（3部）",
   "介面語言": "介面语言",
+  "跟隨系統": "跟随系统",
   "掃描全部收藏並匯出": "扫描全部收藏并导出",
   "開啟新介面": "开启新介面",
   "同步收藏": "同步收藏",
@@ -3758,6 +3760,7 @@
     "隨機：純隨機": "ランダム：完全ランダム",
     "驗證解析（3部）": "解析を検証（3本）",
     "介面語言": "表示言語",
+    "跟隨系統": "システムに従う",
     "掃描全部收藏並匯出": "お気に入りをすべてスキャンしてエクスポート",
     "開啟新介面": "新しい画面を開く",
     "同步收藏": "お気に入りを同期",
@@ -4201,23 +4204,27 @@
     "啟用自動備份": "自動バックアップを有効化"
   };
   var currentLang = null;
-  function getLang() {
-    if (currentLang) return currentLang;
+  function detectLang() {
+    var nav = (typeof navigator !== 'undefined' && navigator.language || '').toLowerCase();
+    return nav.indexOf('ja') === 0 ? 'ja'
+      : nav.indexOf('zh-cn') === 0 || nav.indexOf('zh-sg') === 0
+      ? 'zh-CN'
+      : nav.indexOf('zh') === 0 ? 'zh-TW' : 'en';
+  }
+  function getLangPref() {
     var saved = null;
     try { saved = getRaw('jfp_lang'); } catch (e) {}
-    if (saved === 'zh-TW' || saved === 'zh-CN' || saved === 'en' || saved === 'ja') {
-      currentLang = saved;
-    } else {
-      var nav = (typeof navigator !== 'undefined' && navigator.language || '').toLowerCase();
-      currentLang = nav.indexOf('ja') === 0 ? 'ja'
-        : nav.indexOf('zh-cn') === 0 || nav.indexOf('zh-sg') === 0
-        ? 'zh-CN'
-        : nav.indexOf('zh') === 0 ? 'zh-TW' : 'en';
-    }
+    return (saved === 'zh-TW' || saved === 'zh-CN' || saved === 'en' || saved === 'ja')
+      ? saved : 'auto';
+  }
+  function getLang() {
+    if (currentLang) return currentLang;
+    var pref = getLangPref();
+    currentLang = pref === 'auto' ? detectLang() : pref;
     return currentLang;
   }
   function setLang(lang) {
-    currentLang = lang;
+    currentLang = lang === 'auto' ? null : lang;
     try { setRaw('jfp_lang', lang); } catch (e) {}
   }
   function t(zh) {
@@ -4239,10 +4246,11 @@
   function makeLangSelect(cls) {
     var sel = el('select', cls || 'jfp-lang');
     sel.title = t('介面語言');
-    sel.innerHTML = '<option value="zh-TW">繁體中文</option>' +
+    sel.innerHTML = '<option value="auto">' + t('跟隨系統') + '</option>' +
+      '<option value="zh-TW">繁體中文</option>' +
       '<option value="zh-CN">简体中文</option><option value="en">English</option>' +
       '<option value="ja">日本語</option>';
-    sel.value = getLang();
+    sel.value = getLangPref();
     sel.addEventListener('change', function () {
       hideDropdownTips();
       setLang(sel.value);
@@ -6561,6 +6569,7 @@
       '</select>' +
       '<input type="file" class="jfp-import-file" accept="application/json,.json" style="display:none">' +
       '<select class="jfp-lang" title="' + t("介面語言") + '">' +
+      '<option value="auto">' + t("跟隨系統") + '</option>' +
       '<option value="zh-TW">繁體中文</option><option value="zh-CN">简体中文</option>' +
       '<option value="en">English</option><option value="ja">日本語</option></select>' +
       '<button class="jfp-btn small jfp-close" data-tip="' + t("關閉新介面，篩選狀態會保存（Esc）") + '">' + t("關閉") + '</button>' +
@@ -7231,7 +7240,7 @@
     document.addEventListener('keydown', onKey);
     overlay.querySelector('.jfp-close').addEventListener('click', closeOverlay);
     var langSel = overlay.querySelector('.jfp-lang');
-    langSel.value = getLang();
+    langSel.value = getLangPref();
     langSel.addEventListener('change', function () {
       hideDropdownTips();
       setLang(langSel.value);
