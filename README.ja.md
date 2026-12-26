@@ -1,4 +1,4 @@
-![Jable Favourites Plus](docs/banner.svg?v=3)
+![Jable Favourites Plus](docs/banner.svg?v=4)
 
 # Jable Favourites Plus
 
