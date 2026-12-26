@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.22.5
+// @version      1.22.6
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.22.5';
+    GM_info.script.version) || '1.22.6';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -817,17 +817,38 @@
    * 不支援的瀏覽器退回自動下載到下載資料夾。
    * ============================================================ */
   function backupFingerprint() {
+    // 只收集手動歸類內容（通常很少），不對全部 meta 排序/序列化
+    var meta = getMeta();
+    var manualParts = [];
+    var metaCount = 0;
+    for (var slug in meta) {
+      metaCount++;
+      var m = meta[slug] || {};
+      var hasManual = (m.manualTags && m.manualTags.length) ||
+        (m.removedTags && m.removedTags.length) ||
+        (m.removedActressIds && m.removedActressIds.length);
+      var manualNames = null;
+      var ac = m.actresses;
+      if (ac) {
+        for (var i = 0; i < ac.length; i++) {
+          if (ac[i] && ac[i].manual) {
+            (manualNames = manualNames || []).push(ac[i].name);
+          }
+        }
+      }
+      if (hasManual || manualNames) {
+        manualParts.push(slug + ':' + (m.manualTags || []).join(',') + ':' +
+          (m.removedTags || []).join(',') + ':' +
+          (m.removedActressIds || []).join(',') + ':' +
+          (manualNames || []).join(','));
+      }
+    }
     var raw = getItems().length + '|' + JSON.stringify(getRatings()) + '|' +
-      JSON.stringify(getFolders()) + '|' + Object.keys(getMeta()).length + '|' +
-      JSON.stringify(Object.keys(getMeta()).sort().map(function (slug) {
-        var m = getMeta()[slug] || {};
-        return [slug, (m.manualTags || []).join(','), (m.removedTags || []).join(','),
-          (m.actresses || []).filter(function (a) { return a && a.manual; })
-            .map(function (a) { return a.name; }).join(',')].join(':');
-      }));
+      JSON.stringify(getFolders()) + '|' + metaCount + '|' +
+      manualParts.join(';');
     var hash = 0;
-    for (var i = 0; i < raw.length; i++) {
-      hash = ((hash << 5) - hash + raw.charCodeAt(i)) | 0;
+    for (var j = 0; j < raw.length; j++) {
+      hash = ((hash << 5) - hash + raw.charCodeAt(j)) | 0;
     }
     return String(hash);
   }
