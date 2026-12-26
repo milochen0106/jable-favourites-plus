@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.22.0
+// @version      1.22.1
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料只存在瀏覽器 localStorage；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.22.0';
+    GM_info.script.version) || '1.22.1';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -1398,9 +1398,12 @@
   function injectStyles() {
     if (document.getElementById('jfp-style')) return;
     var css = [
-      '.jfp-toolbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99990;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw;background:rgba(20,20,24,.97);border:1px solid #3d3d4a;border-radius:18px;padding:12px 14px;box-shadow:0 14px 40px rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif}',
-      '.jfp-toolbar .jfp-brand{color:#f2f2f5;font-weight:700;font-size:13px;margin-right:2px}',
-      '.jfp-toolbar .jfp-count{color:#9a9aa6;font-size:12px}',
+      '.jfp-toolbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99990;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-start;max-width:min(96vw,860px);background:rgba(20,20,24,.97);border:1px solid #3d3d4a;border-radius:16px;padding:10px 12px;box-shadow:0 14px 40px rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif}',
+      '.jfp-toolbar .jfp-brand{color:#f2f2f5;font-weight:700;font-size:13px;white-space:nowrap;padding:0 4px 0 6px}',
+      '.jfp-toolbar .jfp-btn{padding:8px 13px;font-size:13px;white-space:nowrap}',
+      '.jfp-toolbar .jfp-count{color:#9a9aa6;font-size:12px;white-space:nowrap;margin-right:6px;padding-right:12px;border-right:1px solid #3d3d4a}',
+      '.jfp-btn[data-tip]{position:relative}',
+      '.jfp-btn[data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:#101014;color:#f2f2f5;border:1px solid #454554;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:400;line-height:1.5;white-space:nowrap;z-index:100000;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.55)}',
       '.jfp-btn{background:#26262f;color:#f2f2f5;border:1px solid #454554;border-radius:12px;padding:9px 15px;font-size:13.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}',
       '.jfp-btn:hover{background:#32323f;border-color:#5a5a6e}',
       '.jfp-btn.primary{background:#d92645;border-color:#d92645;color:#fff;box-shadow:0 4px 16px rgba(217,38,69,.35)}',
@@ -1714,8 +1717,34 @@
     }
   });
 
+  var BUTTON_TIPS = {
+    '掃描全部收藏並匯出': '逐頁掃描全部收藏存到本機，完成後可匯出',
+    '開啟新介面': '開啟收藏整理介面：搜尋、篩選、評級、分類',
+    '同步新收藏': '檢查站方有沒有新收藏，同步到本機清單',
+    '隨機播放': '從本機收藏隨機抽一部播放',
+    '更多工具': '診斷計數、偵測預覽格式、清除本機資料',
+    '工具': '女優稽核、補抓標籤、修復女優名、備份設定',
+    '匯入／匯出': '匯出 Excel/CSV/JSON/TXT/圖片包，或匯入 JSON 備份',
+    '隨機抽一部': '依目前篩選範圍與隨機模式抽一部',
+    '換一批': '重新洗牌隨機佇列',
+    '關閉': '關閉新介面，篩選狀態會保存',
+    '編輯歸類': '手動補／刪這部的女優名與標籤',
+    '立即匯出 JSON': '下載完整 JSON 備份（評級、資料夾、分類）',
+    '立即匯出 JSON 備份': '下載完整 JSON 備份（評級、資料夾、分類）',
+    '切換備份路徑': '改選自動備份要寫入的檔案位置',
+    '停用自動備份': '停止自動寫入備份檔，提醒仍可保留'
+  };
+  function applyButtonTip(btn) {
+    var label = (btn.textContent || '').replace(/\s*▾\s*$/, '').trim();
+    var tip = BUTTON_TIPS[label] ||
+      (label.indexOf('啟用自動備份') === 0
+        ? '選一個檔案，之後有新收藏自動寫入 JSON 備份' : null);
+    if (tip) btn.setAttribute('data-tip', tip);
+    return btn;
+  }
   function scanButton(label, cls, onClick) {
     var b = el('button', 'jfp-btn' + (cls ? ' ' + cls : ''), label);
+    applyButtonTip(b);
     b.addEventListener('click', onClick);
     return b;
   }
@@ -4443,6 +4472,7 @@
     }
     document.addEventListener('keydown', onKey);
     overlay.querySelector('.jfp-close').addEventListener('click', closeOverlay);
+    overlay.querySelectorAll('.jfp-btn').forEach(applyButtonTip);
     render();
     if (savedState && savedState.scrollTop) overlay.scrollTop = savedState.scrollTop;
     // 開介面不立刻打站方：同步延後且 6 小時內只跑一次（syncNewFavourites 內節流），
