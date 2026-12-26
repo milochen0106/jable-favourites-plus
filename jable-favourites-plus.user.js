@@ -6912,7 +6912,8 @@
     bar.appendChild(moreWrap);
     var tbLang = makeLangSelect('jfp-lang');
     bar.appendChild(tbLang);
-    enhanceSelect(tbLang);
+    var tbLangDd = enhanceSelect(tbLang);
+    if (tbLangDd) tbLangDd.wrap.querySelector('.jfp-dd-panel').classList.add('up');
     document.body.appendChild(bar);
     refreshToolbar();
     maybePromptStorageMigration();
