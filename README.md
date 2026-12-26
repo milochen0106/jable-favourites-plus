@@ -35,7 +35,7 @@
 ## 安裝
 
 1. 安裝 Tampermonkey（Chrome／Edge／Firefox／Vivaldi 皆可）。
-2. 開啟最新 [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest) 附上的 `jable-favourites-plus.user.js`，Tampermonkey 會跳出安裝確認；或開 repo 內同名檔案的 raw 連結。
+2. 開啟最新 [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest) 附上的 `jable-favourites-plus.user.js`，Tampermonkey 會跳出安裝確認；或開 repo 內同名檔案的 raw 連結；也可以從 [Greasy Fork](https://greasyfork.org/zh-TW/scripts/613039) 安裝（自動同步更新）。
 3. 登入 Jable 並開啟會員收藏頁，畫面下方出現「收藏增強」工具列即成功。
 4. 先按「掃描全部收藏並匯出」，完成後建議立刻匯出 JSON 備份。
 5. 舊版使用者更新後會依序跳出儲存遷移視窗（三階段），照指示先匯出 JSON 備份再確認即可；也可延後，從「工具→儲存診斷」開始。
@@ -54,7 +54,7 @@
 - 每個瀏覽器的資料彼此獨立（存在各自的 Tampermonkey 儲存），同台電腦換瀏覽器不會自動共用；轉移方式是原瀏覽器匯出 JSON、新瀏覽器開啟新介面後「匯入／匯出 → 匯入 JSON」還原，不需重新掃描。自動備份不要兩個瀏覽器寫同一個檔案互相覆蓋。
 - 評級、資料夾、手動歸類只存在本機；遷移完成前清除網站資料會遺失；完成後 GM 儲存不受清除網站資料影響，但移除腳本或清除 Tampermonkey 資料仍會遺失——**JSON 匯出就是你的備份**，請定期匯出。
 - Excel 嵌圖版檔案較大（每部一張封面）；舊版 Excel 請用嵌圖版而非公式版。
-- 介面完整支援繁體中文／简体中文／English／日本語 切換（介面、視窗、提示與匯出欄位標題皆隨語言切換）；主要在 Chromium 系瀏覽器（Vivaldi）驗證。Firefox 程式碼層相容（GM 同步儲存、CSS 皆支援），但自動備份選檔案／資料夾模式依賴 File System Access API，Firefox 不支援、會退回自動下載；Firefox／Safari 未實機完整測試。
+- 介面完整支援繁體中文／简体中文／English／日本語 切換（介面、視窗、提示與匯出欄位標題皆隨語言切換），語言選單在收藏頁工具列與新介面右上角，未選過時預設跟隨系統（瀏覽器）語言，也可隨時切回「跟隨系統」；主要在 Chromium 系瀏覽器（Vivaldi）驗證。Firefox 程式碼層相容（GM 同步儲存、CSS 皆支援），但自動備份選檔案／資料夾模式依賴 File System Access API，Firefox 不支援、會退回自動下載；Firefox／Safari 未實機完整測試。
 
 ## 開發
 

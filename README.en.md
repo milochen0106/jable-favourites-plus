@@ -35,7 +35,7 @@ Adds the collection-management features Jable doesn't have: **full favourites sc
 ## Installation
 
 1. Install Tampermonkey (Chrome / Edge / Firefox / Vivaldi all work).
-2. Open `jable-favourites-plus.user.js` attached to the latest [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest); Tampermonkey will prompt to install. Or open the raw link of the same file in this repo.
+2. Open `jable-favourites-plus.user.js` attached to the latest [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest); Tampermonkey will prompt to install. Or open the raw link of the same file in this repo, or install from [Greasy Fork](https://greasyfork.org/zh-TW/scripts/613039) (auto-synced updates).
 3. Log in to Jable and open your favourites page; a "收藏增強" (Favourites Plus) toolbar at the bottom means it worked.
 4. Run "掃描全部收藏並匯出" (scan all favourites and export) first, then export a JSON backup right away.
 5. Upgrading from an older version shows the three-phase storage migration dialogs in order; export a JSON backup and confirm as instructed, or postpone and start later from "Tools → Storage diagnostics".
@@ -54,7 +54,7 @@ Adds the collection-management features Jable doesn't have: **full favourites sc
 - Each browser's data is independent (its own Tampermonkey storage); switching browsers on the same computer does not share data. To transfer: export JSON in the old browser, open the new interface in the new browser and restore via "Import/Export → Import JSON" — no rescan needed. Don't point two browsers' auto-backup at the same file.
 - Ratings, folders and manual classification exist only locally; clearing site data before migration completes loses them; after migration, GM storage survives site-data clearing, but removing the script or clearing Tampermonkey data still loses everything — **your JSON export is your backup**, export regularly.
 - The embedded-image Excel file is large (one cover per video); on older Excel versions use the embedded-image export, not the formula one.
-- Interface fully switches between Traditional Chinese / Simplified Chinese / English / Japanese (interface, dialogs, prompts and export column headers all follow the language); mainly verified on Chromium browsers (Vivaldi). Firefox is code-compatible (GM synchronous storage and CSS all supported), but auto-backup file/folder modes rely on the File System Access API, which Firefox lacks, so it falls back to auto-download; Firefox/Safari are not fully device-tested.
+- Interface fully switches between Traditional Chinese / Simplified Chinese / English / Japanese (interface, dialogs, prompts and export column headers all follow the language); the language selector sits on the favourites-page toolbar and at the top right of the new interface, defaults to following the system (browser) language until you pick one, and can be switched back to "Follow system" anytime; mainly verified on Chromium browsers (Vivaldi). Firefox is code-compatible (GM synchronous storage and CSS all supported), but auto-backup file/folder modes rely on the File System Access API, which Firefox lacks, so it falls back to auto-download; Firefox/Safari are not fully device-tested.
 
 ## Development
 

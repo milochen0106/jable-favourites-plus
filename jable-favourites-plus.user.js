@@ -11,7 +11,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.31.1
+// @version      1.31.2
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @description:en  Jable favourites manager: full scan, actress/tag classification and audit, search and filters, five-star ratings, folders, random playback, hover previews, Excel/CSV/JSON/TXT/cover-ZIP export. Data stays in Tampermonkey storage (GM_setValue); only throttled same-site requests to jable.tv and its CDN; never handles passwords or modifies site favourites.
 // @description:zh-CN  Jable 会员收藏增强：扫描全部收藏、女优/标签分类与稽核、搜索筛选、五星评级、资料夹、随机播放、hover 预览、Excel/CSV/JSON/TXT/图片包导出。数据存于 Tampermonkey 储存（GM_setValue）；仅向 jable.tv 与其 CDN 发送节流后的同站请求，不处理帐密，不修改站方收藏。
@@ -32,7 +32,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.31.1';
+    GM_info.script.version) || '1.31.2';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -113,6 +113,9 @@
   function csvEscape(value) {
     if (value === null || value === undefined) return '';
     var s = String(value);
+    // 公式注入防護：字串欄位以 = + - @（或 tab/CR）開頭時前綴單引號，
+    // Excel/Sheets 不會把它當公式執行；數字型別不受影響。
+    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
     if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
@@ -229,6 +232,12 @@
     return out;
   }
 
+  // XLSX 公式字串參數：內部雙引號加倍跳脫後再做 XML 跳脫，
+  // 避免網址含引號時跳出 HYPERLINK/IMAGE 公式。
+  function formulaArg(value) {
+    return xmlEscape(String(value === null || value === undefined ? '' : value)
+      .replace(/"/g, '""'));
+  }
   function buildXLSX(items, ratings, images) {
     ratings = ratings || {};
     var encoder = new TextEncoder();
@@ -255,16 +264,16 @@
       rows.push('<row r="' + r + '" ht="54" customHeight="1">' +
         inlineCell('A' + r, it.code, 3) +
         (it.thumb && !hasImages
-          ? '<c r="B' + r + '" s="3"><f>_xlfn.IMAGE(&quot;' + xmlEscape(it.thumb) + '&quot;)</f></c>'
+          ? '<c r="B' + r + '" s="3"><f>_xlfn.IMAGE(&quot;' + formulaArg(it.thumb) + '&quot;)</f></c>'
           : '<c r="B' + r + '" s="3"/>') +
         inlineCell('C' + r, it.title, 2) +
-        '<c r="D' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + xmlEscape(it.url) + '&quot;,&quot;' + t('開啟') + '&quot;)</f><v>' + t('開啟') + '</v></c>' +
+        '<c r="D' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + formulaArg(it.url) + '&quot;,&quot;' + formulaArg(t('開啟')) + '&quot;)</f><v>' + xmlEscape(t('開啟')) + '</v></c>' +
         inlineCell('E' + r, it.duration || '', 3) +
         numCell('F' + r, it.views, 5) +
         numCell('G' + r, it.hearts, 5) +
         numCell('H' + r, rating, 3) +
         (it.thumb
-          ? '<c r="I' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + xmlEscape(it.thumb) + '&quot;,&quot;' + t('圖片') + '&quot;)</f><v>' + t('圖片') + '</v></c>'
+          ? '<c r="I' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + formulaArg(it.thumb) + '&quot;,&quot;' + formulaArg(t('圖片')) + '&quot;)</f><v>' + xmlEscape(t('圖片')) + '</v></c>'
           : '<c r="I' + r + '" s="3"/>') +
         '</row>');
     });
@@ -561,21 +570,85 @@
         }
       }
     }
-    if (data.ratings !== undefined &&
-        (typeof data.ratings !== 'object' || data.ratings === null ||
-         Array.isArray(data.ratings) || Object.keys(data.ratings).length > 20000)) {
-      return t('ratings 欄位格式錯誤');
+    function isPlainObject(v) {
+      return !!v && typeof v === 'object' && !Array.isArray(v);
     }
-    if (data.folders !== undefined &&
-        (!data.folders || typeof data.folders !== 'object' ||
-         (data.folders.list !== undefined &&
-          (!Array.isArray(data.folders.list) || data.folders.list.length > 500)))) {
-      return t('folders 欄位格式錯誤');
+    function isStringArray(v, max) {
+      return Array.isArray(v) && v.length <= max && v.every(function (x) {
+        return typeof x === 'string' && x.length <= 200;
+      });
     }
-    if (data.meta !== undefined &&
-        (typeof data.meta !== 'object' || data.meta === null ||
-         Array.isArray(data.meta) || Object.keys(data.meta).length > 20000)) {
-      return t('meta 欄位格式錯誤');
+    if (data.ratings !== undefined) {
+      if (!isPlainObject(data.ratings) ||
+          Object.keys(data.ratings).length > 20000) {
+        return t('ratings 欄位格式錯誤');
+      }
+      for (var rSlug in data.ratings) {
+        var rv = data.ratings[rSlug];
+        if (typeof rv !== 'number' || !isFinite(rv) || rv < 1 || rv > 5) {
+          return t('ratings 欄位格式錯誤');
+        }
+      }
+    }
+    if (data.folders !== undefined) {
+      if (!isPlainObject(data.folders)) return t('folders 欄位格式錯誤');
+      if (data.folders.list !== undefined) {
+        if (!Array.isArray(data.folders.list) || data.folders.list.length > 500) {
+          return t('folders 欄位格式錯誤');
+        }
+        for (var fi = 0; fi < data.folders.list.length; fi++) {
+          var folder = data.folders.list[fi];
+          if (!isPlainObject(folder) ||
+              typeof folder.id !== 'string' || !folder.id || folder.id.length > 100 ||
+              typeof folder.name !== 'string' || !folder.name || folder.name.length > 100) {
+            return t('folders 欄位格式錯誤');
+          }
+        }
+      }
+      if (data.folders.assign !== undefined) {
+        if (!isPlainObject(data.folders.assign) ||
+            Object.keys(data.folders.assign).length > 20000) {
+          return t('folders 欄位格式錯誤');
+        }
+        for (var aSlug in data.folders.assign) {
+          if (!isStringArray(data.folders.assign[aSlug], 500)) {
+            return t('folders 欄位格式錯誤');
+          }
+        }
+      }
+    }
+    if (data.meta !== undefined) {
+      if (!isPlainObject(data.meta) ||
+          Object.keys(data.meta).length > 20000) {
+        return t('meta 欄位格式錯誤');
+      }
+      for (var mSlug in data.meta) {
+        var entry = data.meta[mSlug];
+        if (!isPlainObject(entry)) return t('meta 欄位格式錯誤');
+        if (entry.actresses !== undefined) {
+          if (!Array.isArray(entry.actresses) || entry.actresses.length > 100) {
+            return t('meta 欄位格式錯誤');
+          }
+          for (var ai = 0; ai < entry.actresses.length; ai++) {
+            var actress = entry.actresses[ai];
+            if (!isPlainObject(actress) ||
+                (actress.id !== undefined && typeof actress.id !== 'string') ||
+                (actress.name !== undefined && typeof actress.name !== 'string')) {
+              return t('meta 欄位格式錯誤');
+            }
+          }
+        }
+        var stringFields = ['tags', 'manualTags', 'removedTags', 'removedActressIds'];
+        for (var si = 0; si < stringFields.length; si++) {
+          var field = stringFields[si];
+          if (entry[field] !== undefined && !isStringArray(entry[field], 1000)) {
+            return t('meta 欄位格式錯誤');
+          }
+        }
+        if (entry.v !== undefined && typeof entry.v !== 'number') {
+          return t('meta 欄位格式錯誤');
+        }
+      }
     }
     if (!data.items && !data.ratings && !data.folders && !data.meta) {
       return t('檔案裡沒有可匯入的資料（items/ratings/folders/meta 皆缺）');
@@ -778,6 +851,9 @@
       matchesAllTags: matchesAllTags, derivePreviewUrl: derivePreviewUrl, fixPreviewUrl: fixPreviewUrl,
       computeActressAudit: computeActressAudit, isSuspiciousActressId: isSuspiciousActressId,
       validateImportData: validateImportData, parseMeta: parseMeta, extractModelName: extractModelName,
+      scanCoverageProblem: scanCoverageProblem, pickFromRemaining: pickFromRemaining,
+      previousTarget: previousTarget, pickStorageState: pickStorageState,
+      uniqueZipEntryName: uniqueZipEntryName,
       mergeImportedMeta: mergeImportedMeta, sanitizeImportedItems: sanitizeImportedItems,
       scopeKeyOf: scopeKeyOf,
       STORAGE_DATA_KEYS: STORAGE_DATA_KEYS,
@@ -822,10 +898,30 @@
       return v === undefined || v === null ? null : String(v);
     } catch (e) { return null; }
   }
+  function parseStorageState(raw) {
+    if (!raw) return null;
+    try {
+      var value = JSON.parse(raw);
+      return value && typeof value === 'object' && !Array.isArray(value)
+        ? value : null;
+    } catch (e) { return null; }
+  }
+  // 兩邊都讀：取 verifiedAt/cleanedAt 較新者；無時間戳或相同時以 GM 為準
+  // （GM 是遷移後的真相來源，local 可能是舊鏡像或舊版留下的狀態）。
+  function pickStorageState(localState, gmState) {
+    if (!localState) return gmState || {};
+    if (!gmState) return localState;
+    function stampOf(state) {
+      var times = [state.verifiedAt, state.cleanedAt]
+        .map(function (v) { return Date.parse(v || '') || 0; });
+      return Math.max(times[0], times[1]);
+    }
+    return stampOf(localState) > stampOf(gmState) ? localState : gmState;
+  }
   function getStorageState() {
-    var raw = getRawLocal(STORAGE_STATE_KEY) || getRawGM(STORAGE_STATE_KEY);
-    if (!raw) return {};
-    try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
+    return pickStorageState(
+      parseStorageState(getRawLocal(STORAGE_STATE_KEY)),
+      parseStorageState(getRawGM(STORAGE_STATE_KEY)));
   }
   function dualWriteEnabled() {
     return gmStorageAvailable() && getStorageState().phase === 'dual';
@@ -876,13 +972,16 @@
     delete jsonCache[key];
     if (readFromGM()) {
       var gmOk = writeGM(key, raw);
+      if (!gmOk) {
+        // GM 是真相來源：寫入失敗時不寫 local 鏡像，避免兩邊分歧後
+        // 之後同步把舊 GM 內容蓋回來。回傳 false 讓呼叫端知道沒存入。
+        warnMirrorOnce(t('GM 儲存寫入失敗，資料可能未存入。請先匯出 JSON 備份，再到工具→儲存診斷查看。'));
+        return false;
+      }
       if (localMirrorEnabled() && !writeLocal(key, raw)) {
         warnMirrorOnce(t('localStorage 鏡像寫入失敗（可能配額不足），GM 儲存資料完整。請到工具→儲存診斷查看。'));
       }
-      if (!gmOk) {
-        warnMirrorOnce(t('GM 儲存寫入失敗，資料可能未存入。請先匯出 JSON 備份，再到工具→儲存診斷查看。'));
-      }
-      return gmOk;
+      return true;
     }
     var localOk = writeLocal(key, raw);
     if (dualWriteEnabled() && !writeGM(key, raw)) {
@@ -988,11 +1087,22 @@
   }
   function writeStorageState(state) {
     var raw = JSON.stringify(state);
-    try { localStorage.setItem(STORAGE_STATE_KEY, raw); } catch (e) {}
+    var localOk = true;
+    var gmOk = true;
+    try { localStorage.setItem(STORAGE_STATE_KEY, raw); }
+    catch (e) { localOk = false; }
     delete jsonCache[STORAGE_STATE_KEY];
     if (gmStorageAvailable()) {
-      try { GM_setValue(STORAGE_STATE_KEY, raw); } catch (e) {}
+      try { GM_setValue(STORAGE_STATE_KEY, raw); }
+      catch (e) { gmOk = false; }
     }
+    if (!localOk || !gmOk) {
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[Jable Favourites Plus] storage state write failed',
+          { localOk: localOk, gmOk: gmOk });
+      }
+    }
+    return localOk && gmOk;
   }
   // 啟用雙寫（Phase A）：複製＋驗證全過才寫入 phase=dual，否則維持舊行為。
   function enableDualWrite() {
@@ -1363,8 +1473,10 @@
   function maybePromptStorageMigration() {
     if (!gmStorageAvailable()) return;
     var state = getStorageState();
+    // 只有語言偏好不算有收藏資料，不因此跳遷移視窗
     var hasData = STORAGE_DATA_KEYS.some(function (key) {
-      return getRawLocal(key) !== null || getRawGM(key) !== null;
+      return key !== 'jfp_lang' &&
+        (getRawLocal(key) !== null || getRawGM(key) !== null);
     });
     if (!hasData) {
       // 全新安裝直接完成三階段，無資料風險，不跳視窗
@@ -1455,6 +1567,7 @@
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 500);
+    return true; // 下載已觸發
   }
   function stamp() {
     var d = new Date();
@@ -1469,9 +1582,9 @@
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     else if (kind === 'csv') download('jable-favourites-' + stamp() + '.csv', buildCSV(items, ratings), 'text/csv');
     else if (kind === 'json') {
-      download('jable-favourites-' + stamp() + '.json',
+      var triggered = download('jable-favourites-' + stamp() + '.json',
         buildJSON(items, ratings, { folders: getFolders(), meta: getMeta() }), 'application/json');
-      markBackedUp();
+      if (triggered) markBackedUp(); // 下載觸發成功才標記已備份
     }
     else download('jable-favourites-' + stamp() + '.txt', buildTXT(items), 'text/plain');
   }
@@ -1511,7 +1624,13 @@
           (manualNames || []).join(','));
       }
     }
-    var raw = getItems().length + '|' + JSON.stringify(getRatings()) + '|' +
+    var slugHash = 0;
+    var slugRaw = getItems().map(function (it) { return it.slug; }).sort().join(',');
+    for (var si2 = 0; si2 < slugRaw.length; si2++) {
+      slugHash = ((slugHash << 5) - slugHash + slugRaw.charCodeAt(si2)) | 0;
+    }
+    var raw = getItems().length + '|' + slugHash + '|' +
+      JSON.stringify(getRatings()) + '|' +
       JSON.stringify(getFolders()) + '|' + metaCount + '|' +
       manualParts.join(';');
     var hash = 0;
@@ -1858,6 +1977,7 @@
 
     var files = [];
     var failures = [];
+    var usedNames = {};
     var index = 0;
     var done = 0;
     async function worker() {
@@ -1868,7 +1988,7 @@
           try {
             var data = await gmFetchArrayBuffer(it.thumb);
             if (data.length < 1000) throw new Error(t('圖片過小，可能是佔位圖'));
-            files.push({ name: 'images/' + it.code + '.jpg', data: data });
+            files.push({ name: uniqueZipEntryName(it.code, usedNames), data: data });
             ok = true;
           } catch (err) {
             if (attempt < 2) await sleep(800);
@@ -1996,7 +2116,7 @@
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     status.textContent = tf('完成：Excel 已下載，嵌入 {n} 張封面{fail}。檔案約 {mb}MB，開啟時載入較久屬正常。',
       { n: images.length,
-        fail: failures ? tf('，{f} 張下載失敗（該列縮圖欄保留公式）', { f: failures }) : '',
+        fail: failures ? tf('，{f} 張下載失敗（該列縮圖欄留空）', { f: failures }) : '',
         mb: Math.round(xlsx.length / 1024 / 1024 * 10) / 10 });
     bar.style.width = '100%';
     row.innerHTML = '';
@@ -2569,6 +2689,11 @@
     document.querySelectorAll('.jfp-dd-panel').forEach(function (panel) {
       if (panel !== except) panel.style.display = 'none';
     });
+    document.querySelectorAll('.jfp-dd-btn').forEach(function (btn) {
+      var wrap = btn.closest ? btn.closest('.jfp-dd-wrap') : null;
+      var panel = wrap ? wrap.querySelector('.jfp-dd-panel') : null;
+      if (panel !== except) btn.setAttribute('aria-expanded', 'false');
+    });
   }
   function enhanceSelect(select) {
     if (!select || select.dataset.jfpEnhanced) return null;
@@ -2596,6 +2721,7 @@
       row.addEventListener('click', function () {
         hideDropdownTips();
         panel.style.display = 'none';
+        btn.setAttribute('aria-expanded', 'false');
         select.value = opt.value;
         select.dispatchEvent(new Event('change', { bubbles: true }));
         rebuild();
@@ -2656,6 +2782,10 @@
    * 未設定時依瀏覽器語言判斷。
    * ============================================================ */
   var I18N = { en: {
+  "掃描未寫入正式清單：收集 {a} 部，頁面總數 {b} 部，筆數不一致。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。": "Scan not saved as the main list: collected {a}, page total {b}, counts differ. Checkpoint kept and the existing list is unchanged; check and rescan or resume.",
+  "掃描未寫入正式清單：收集 {a} 部，少於既有清單 {b} 部的 80%。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。": "Scan not saved as the main list: collected {a}, under 80% of the existing {b}. Checkpoint kept and the existing list is unchanged; check and rescan or resume.",
+  "站方收藏超過檢查上限（500 頁），檢查未完成，未做任何刪除。": "Site favourites exceed the check limit (500 pages); the check did not finish and nothing was deleted.",
+  "，{f} 張下載失敗（該列縮圖欄留空）": ", {f} failed to download (cover cell left blank)",
   "1 小時內": "Under 1 hour",
   "1 星": "1 star",
   "1–2 小時": "1–2 hours",
@@ -2779,6 +2909,10 @@
   "目前篩選範圍沒有收藏，請放寬搜尋或篩選條件。": "No favourites in the current filter scope; widen the search or filters.",
   "尚無本機收藏資料。\n請用右上「匯入／匯出 → 匯入 JSON」還原備份，或關閉新介面後按「掃描全部收藏並匯出」。": "No local favourites data yet.\nRestore a backup via Import/Export → Import JSON (top right), or close this interface and run Scan all favourites & export."
 }, 'zh-CN': {
+  "掃描未寫入正式清單：收集 {a} 部，頁面總數 {b} 部，筆數不一致。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。": "扫描未写入正式清单：收集 {a} 部，页面总数 {b} 部，笔数不一致。已保留 checkpoint，既有清单未更动；请确认后重新扫描或续跑。",
+  "掃描未寫入正式清單：收集 {a} 部，少於既有清單 {b} 部的 80%。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。": "扫描未写入正式清单：收集 {a} 部，少于既有清单 {b} 部的 80%。已保留 checkpoint，既有清单未更动；请确认后重新扫描或续跑。",
+  "站方收藏超過檢查上限（500 頁），檢查未完成，未做任何刪除。": "站方收藏超过检查上限（500 页），检查未完成，未做任何删除。",
+  "，{f} 張下載失敗（該列縮圖欄留空）": "，{f} 张下载失败（该列缩图栏留空）",
   "1 小時內": "1 小时内",
   "1–2 小時": "1–2 小时",
   "2–3 小時": "2–3 小时",
@@ -3666,6 +3800,10 @@
   });
   // i18n：日文（ja）
   I18N.ja = {
+    "掃描未寫入正式清單：收集 {a} 部，頁面總數 {b} 部，筆數不一致。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。": "スキャンを正式リストに保存しませんでした：収集 {a} 本、ページ総数 {b} 本で件数が一致しません。チェックポイントを保持し、既存リストは変更していません。確認して再スキャンまたは再開してください。",
+    "掃描未寫入正式清單：收集 {a} 部，少於既有清單 {b} 部的 80%。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。": "スキャンを正式リストに保存しませんでした：収集 {a} 本で、既存リスト {b} 本の80%未満です。チェックポイントを保持し、既存リストは変更していません。確認して再スキャンまたは再開してください。",
+    "站方收藏超過檢查上限（500 頁），檢查未完成，未做任何刪除。": "サイトのお気に入りがチェック上限（500ページ）を超えたため、チェックは完了せず、何も削除していません。",
+    "，{f} 張下載失敗（該列縮圖欄留空）": "、{f} 枚ダウンロード失敗（その行のカバー欄は空欄）",
     "1 小時內": "1時間以内",
     "1 星": "★1",
     "1–2 小時": "1〜2時間",
@@ -4439,6 +4577,7 @@
     }));
 
     var total = detectTotal();
+    var existingCount = getItems().length;
     var bySlug = {};
     var items = [];
     var startPage = 1;
@@ -4523,14 +4662,21 @@
         page++;
         await sleep(added === 0 ? 400 : 800 + Math.random() * 400);
       }
+      var coverage = scanCoverageProblem(items.length, total, existingCount);
+      if (coverage) {
+        checkpoint(1, false); // 續跑從第 1 頁重抓補齊缺漏
+        finishScanUI(ui, coverage === 'total-mismatch'
+          ? tf('掃描未寫入正式清單：收集 {a} 部，頁面總數 {b} 部，筆數不一致。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。',
+              { a: items.length, b: total })
+          : tf('掃描未寫入正式清單：收集 {a} 部，少於既有清單 {b} 部的 80%。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。',
+              { a: items.length, b: existingCount }), null);
+        return true;
+      }
       checkpoint(page + 1, true);
       ui.bar.style.width = '100%';
       var verdict;
       if (total) {
-        verdict = items.length === total
-          ? tf('掃描完成：收集 {a} 部，與頁面顯示總數 {b} 相符。', { a: items.length, b: total })
-          : tf('掃描完成但筆數不一致：收集 {a} 部，頁面顯示總數 {b}（差 {diff} 部）。可能原因：掃描期間收藏有增減、重複 slug 去重。建議先匯出 JSON，再重新掃描一次對照。',
-              { a: items.length, b: total, diff: Math.abs(total - items.length) });
+        verdict = tf('掃描完成：收集 {a} 部，與頁面顯示總數 {b} 相符。', { a: items.length, b: total });
       } else {
         verdict = tf('掃描完成：收集 {a} 部（頁面未偵測到總數，無法核對完整性）。', { a: items.length });
       }
@@ -4590,6 +4736,7 @@
     }));
 
     var total = detectTotal();
+    var existingCount = getItems().length;
     var bySlug = {};
     var items = [];
     var startPage = 1;
@@ -4718,14 +4865,21 @@
         await throttle();
       }
 
+      var coverage = scanCoverageProblem(items.length, total, existingCount);
+      if (coverage) {
+        checkpoint(1, false); // 續跑從第 1 頁重抓補齊缺漏
+        finishScanUI(ui, coverage === 'total-mismatch'
+          ? tf('掃描未寫入正式清單：收集 {a} 部，頁面總數 {b} 部，筆數不一致。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。',
+              { a: items.length, b: total })
+          : tf('掃描未寫入正式清單：收集 {a} 部，少於既有清單 {b} 部的 80%。已保留 checkpoint，既有清單未更動；請確認後重新掃描或續跑。',
+              { a: items.length, b: existingCount }), null);
+        return;
+      }
       checkpoint(page + 1, true);
       ui.bar.style.width = '100%';
       var verdict;
       if (total) {
-        verdict = items.length === total
-          ? tf('掃描完成：收集 {a} 部，與頁面顯示總數 {b} 相符。', { a: items.length, b: total })
-          : tf('掃描完成但筆數不一致：收集 {a} 部，頁面顯示總數 {b}（差 {diff} 部）。可能原因：掃描期間收藏有增減、重複 slug 去重、或個別卡片連結型態不同。建議先匯出 JSON，再重新掃描一次對照。',
-              { a: items.length, b: total, diff: Math.abs(total - items.length) });
+        verdict = tf('掃描完成：收集 {a} 部，與頁面顯示總數 {b} 相符。', { a: items.length, b: total });
       } else {
         verdict = tf('掃描完成：收集 {a} 部（頁面未偵測到總數，無法核對完整性；以「無下一頁」作為結束依據）。', { a: items.length });
       }
@@ -4840,6 +4994,9 @@
         scanned += pageItems.length;
         ui.status.textContent = tf('掃描中：第 {page} 頁，已確認站方 {n} 部…', { page: page, n: scanned });
         if (pageItems.length < 24) break;
+        if (page === 500) {
+          throw { message: t('站方收藏超過檢查上限（500 頁），檢查未完成，未做任何刪除。') };
+        }
         await sleep(900 + Math.random() * 400);
       }
     } catch (err) {
@@ -4910,6 +5067,48 @@
   /* ============================================================
    * 隨機播放（洗牌佇列預設／純隨機／喜愛等級加權）
    * ============================================================ */
+  // 掃描覆蓋保護：收集筆數與站方總數不符、或少於既有清單 80% 時，
+  // 視為掃描不完整，不覆蓋正式清單（只留 checkpoint）。
+  function scanCoverageProblem(collected, total, existingCount) {
+    if (total && collected !== total) return 'total-mismatch';
+    if (existingCount > 0 && collected < existingCount * 0.8) return 'shrunk';
+    return null;
+  }
+  // 洗牌佇列抽選：recent 只暫時跳過、不從 remaining 永久剔除；
+  // remaining 全是 recent 時允許抽第一個，避免佇列卡死。
+  function pickFromRemaining(remaining, recent) {
+    var list = (remaining || []).slice();
+    if (!list.length) return null;
+    var idx = list.findIndex(function (slug) { return !recent[slug]; });
+    if (idx === -1) idx = 0;
+    var slug = list.splice(idx, 1)[0];
+    return { slug: slug, remaining: list };
+  }
+  // 上一部：以目前 slug 在 history 的位置往前找，並截斷 history，
+  // 連按 P 依序往回走，不會在兩部之間往返。
+  function previousTarget(history, currentSlug) {
+    var list = (history || []).slice();
+    var cur = list.lastIndexOf(currentSlug);
+    var start = cur === -1 ? list.length - 1 : cur - 1;
+    for (var i = start; i >= 0; i--) {
+      if (list[i] !== currentSlug) {
+        return { slug: list[i], history: list.slice(0, i) };
+      }
+    }
+    return null;
+  }
+  // 圖片 ZIP entry 去重：同番號第二張起加序號（CODE-2.jpg、CODE-3.jpg…）
+  function uniqueZipEntryName(code, used) {
+    var base = 'images/' + code;
+    var name = base + '.jpg';
+    var n = 2;
+    while (used[name]) {
+      name = base + '-' + n + '.jpg';
+      n++;
+    }
+    used[name] = true;
+    return name;
+  }
   function scopeKeyOf(items) {
     if (!items.length) return 'empty';
     var raw = items.map(function (it) { return it.slug; }).sort().join(',');
@@ -4939,14 +5138,14 @@
       var poolSlugs = {};
       pool.forEach(function (it) { poolSlugs[it.slug] = it; });
       var remaining = (queue.scopeKey === key && Array.isArray(queue.remaining))
-        ? queue.remaining.filter(function (s) { return poolSlugs[s] && !recent[s]; })
+        ? queue.remaining.filter(function (s) { return poolSlugs[s]; })
         : [];
       if (!remaining.length) {
-        remaining = shuffle(candidates.map(function (it) { return it.slug; }));
+        remaining = shuffle(pool.map(function (it) { return it.slug; }));
       }
-      var slug = remaining.shift();
-      chosen = poolSlugs[slug];
-      queue.remaining = remaining;
+      var picked = pickFromRemaining(remaining, recent);
+      chosen = poolSlugs[picked.slug];
+      queue.remaining = picked.remaining;
       queue.scopeKey = key;
     }
 
@@ -4985,15 +5184,15 @@
 
   function previousFromHistory() {
     var queue = getQueue();
-    var history = queue.history || [];
-    var currentSlug = extractSlug(location.pathname);
-    for (var i = history.length - 1; i >= 0; i--) {
-      if (history[i] !== currentSlug) {
-        location.href = 'https://jable.tv/videos/' + history[i] + '/';
-        return;
-      }
+    var target = previousTarget(queue.history || [],
+      extractSlug(location.pathname));
+    if (!target) {
+      alert(t('尚無上一部紀錄。'));
+      return;
     }
-    alert(t('尚無上一部紀錄。'));
+    queue.history = target.history;
+    saveQueue(queue);
+    location.href = 'https://jable.tv/videos/' + target.slug + '/';
   }
 
   /* ============================================================
@@ -6920,6 +7119,7 @@
       syncPanelAria();
     }
     refreshFilterOptions();
+    overlay.querySelector('.jfp-lang').value = getLangPref();
     ['.jfp-rating-filter', '.jfp-sort', '.jfp-dur-filter', '.jfp-cols',
      '.jfp-mode', '.jfp-tools-menu', '.jfp-io-menu', '.jfp-lang'].forEach(function (sel) {
       enhanceSelect(overlay.querySelector(sel));
@@ -7121,6 +7321,7 @@
     });
     fileInput.addEventListener('change', function () {
       var file = fileInput.files && fileInput.files[0];
+      fileInput.value = ''; // 重置，讓同一檔案可再次選取觸發 change
       if (!file) return;
       if (file.size > 20 * 1024 * 1024) {
         alert(t('匯入失敗：檔案超過 20MB，不像本工具的備份檔。'));
@@ -7134,52 +7335,64 @@
             alert(tf('匯入失敗：{reason}。未更動任何本機資料。', { reason: invalidReason }));
             return;
           }
-          var ratings = getRatings();
+          // 先把合併結果全部算好（驗證已通過），才開始寫入，
+          // 避免算到一半出錯時只寫入一部分。
+          var ratings = Object.assign({}, getRatings());
           var merged = 0;
           function mergeRating(slug, rating) {
             if (slug && rating >= 1 && rating <= 5) { ratings[String(slug).toLowerCase()] = rating; merged++; }
           }
           if (data.ratings) Object.keys(data.ratings).forEach(function (s) { mergeRating(s, data.ratings[s]); });
+          var datasetPayload = null;
           if (Array.isArray(data.items)) {
             data.items.forEach(function (it) { if (it.rating) mergeRating(it.slug, it.rating); });
             if (!getItems().length) {
-              saveJSON(KEYS.dataset, {
+              datasetPayload = {
                 items: sanitizeImportedItems(data.items),
                 total: data.items.length, complete: true,
                 nextPage: null, updated_at: new Date().toISOString()
-              });
-              items = getItems();
+              };
             }
           }
-          saveJSON(KEYS.ratings, ratings);
+          var newFolders = null;
           if (data.folders && Array.isArray(data.folders.list)) {
             var curF = getFolders();
+            newFolders = {
+              list: curF.list.slice(),
+              assign: Object.assign({}, curF.assign)
+            };
             var idMap = {};
             data.folders.list.forEach(function (f) {
-              var existing = curF.list.filter(function (x) { return x.name === f.name; })[0];
+              var existing = newFolders.list.filter(function (x) { return x.name === f.name; })[0];
               if (existing) { idMap[f.id] = existing.id; }
               else {
                 var nid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-                curF.list.push({ id: nid, name: f.name });
+                newFolders.list.push({ id: nid, name: f.name });
                 idMap[f.id] = nid;
               }
             });
             Object.keys(data.folders.assign || {}).forEach(function (slug) {
-              var arr = curF.assign[slug] || [];
+              var arr = (newFolders.assign[slug] || []).slice();
               (data.folders.assign[slug] || []).forEach(function (id) {
                 if (idMap[id] && arr.indexOf(idMap[id]) === -1) arr.push(idMap[id]);
               });
-              if (arr.length) curF.assign[slug] = arr;
+              if (arr.length) newFolders.assign[slug] = arr;
             });
-            saveFolders(curF);
           }
+          var newMeta = null;
           if (data.meta) {
-            var curM = getMeta();
+            newMeta = Object.assign({}, getMeta());
             Object.keys(data.meta).forEach(function (slug) {
-              curM[slug] = mergeImportedMeta(curM[slug], data.meta[slug]);
+              newMeta[slug] = mergeImportedMeta(newMeta[slug], data.meta[slug]);
             });
-            saveMeta(curM);
           }
+          if (datasetPayload) {
+            saveJSON(KEYS.dataset, datasetPayload);
+            items = getItems();
+          }
+          saveJSON(KEYS.ratings, ratings);
+          if (newFolders) saveFolders(newFolders);
+          if (newMeta) saveMeta(newMeta);
           refreshFilterOptions();
           alert(tf('匯入完成：合併 {n} 筆喜愛等級（以番號 slug 對應），資料夾與女優／標籤一併合併。', { n: merged }));
           render();
@@ -7240,7 +7453,6 @@
     document.addEventListener('keydown', onKey);
     overlay.querySelector('.jfp-close').addEventListener('click', closeOverlay);
     var langSel = overlay.querySelector('.jfp-lang');
-    langSel.value = getLangPref();
     langSel.addEventListener('change', function () {
       hideDropdownTips();
       setLang(langSel.value);
@@ -7529,6 +7741,8 @@
   /* ============================================================
    * 影片頁浮動面板（下一部隨機／上一部／評級／自動連播）
    * ============================================================ */
+  var videoKeyBound = false;
+  var videoObserverBound = false;
   function initVideoPage() {
     var slug = extractSlug(location.pathname);
     if (!slug || !getItems().length) return; // 無本機資料時不打擾
@@ -7575,20 +7789,26 @@
         if (getQueue().autoNext) randomNavigate(scopedPool(), getQueue().mode || 'shuffle');
       });
     }
-    document.addEventListener('keydown', function (ev) {
-      if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
-      if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
-      if (document.querySelector('.jfp-overlay, .jfp-modal-back')) return;
-      if (ev.key === 'n' || ev.key === 'N') {
-        randomNavigate(scopedPool(), getQueue().mode || 'shuffle');
-      } else if (ev.key === 'p' || ev.key === 'P') {
-        previousFromHistory();
-      }
-    });
+    if (!videoKeyBound) {
+      videoKeyBound = true;
+      document.addEventListener('keydown', function (ev) {
+        if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
+        if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+        if (document.querySelector('.jfp-overlay, .jfp-modal-back')) return;
+        if (ev.key === 'n' || ev.key === 'N') {
+          randomNavigate(scopedPool(), getQueue().mode || 'shuffle');
+        } else if (ev.key === 'p' || ev.key === 'P') {
+          previousFromHistory();
+        }
+      });
+    }
     document.querySelectorAll('video').forEach(bindEnded);
-    new MutationObserver(function () {
-      document.querySelectorAll('video').forEach(bindEnded);
-    }).observe(document.body, { childList: true, subtree: true });
+    if (!videoObserverBound) {
+      videoObserverBound = true;
+      new MutationObserver(function () {
+        document.querySelectorAll('video').forEach(bindEnded);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
   }
 
   /* ============================================================

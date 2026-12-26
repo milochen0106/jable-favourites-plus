@@ -519,5 +519,144 @@ console.log('Storage migration tests passed.');
   console.log('applyButtonTip regression test passed.');
 })();
 
+
+// --- v1.31.2 external-audit fixes ---
+(function () {
+  delete require.cache[require.resolve('../jable-favourites-plus.user.js')];
+  const s = require('../jable-favourites-plus.user.js');
+
+  // scan coverage guard
+  assert.strictEqual(s.scanCoverageProblem(100, 100, 100), null);
+  assert.strictEqual(s.scanCoverageProblem(99, 100, 100), 'total-mismatch');
+  assert.strictEqual(s.scanCoverageProblem(101, 100, 100), 'total-mismatch');
+  assert.strictEqual(s.scanCoverageProblem(79, null, 100), 'shrunk');
+  assert.strictEqual(s.scanCoverageProblem(80, null, 100), null);
+  assert.strictEqual(s.scanCoverageProblem(5, null, 0), null);
+
+  // shuffle: recent skipped temporarily, not removed from remaining
+  let picked = s.pickFromRemaining(['a', 'b', 'c'], { a: true });
+  assert.strictEqual(picked.slug, 'b');
+  assert.deepStrictEqual(picked.remaining, ['a', 'c']);
+  picked = s.pickFromRemaining(['a', 'b'], { a: true, b: true });
+  assert.strictEqual(picked.slug, 'a'); // all recent: still picks
+  assert.deepStrictEqual(picked.remaining, ['b']);
+  assert.strictEqual(s.pickFromRemaining([], {}), null);
+
+  // previous: consecutive presses walk back, no bouncing
+  let target = s.previousTarget(['a', 'b', 'c'], 'c');
+  assert.strictEqual(target.slug, 'b');
+  assert.deepStrictEqual(target.history, ['a']);
+  target = s.previousTarget(target.history, 'b');
+  assert.strictEqual(target.slug, 'a');
+  assert.deepStrictEqual(target.history, []);
+  assert.strictEqual(s.previousTarget([], 'a'), null);
+  assert.strictEqual(s.previousTarget(['a'], 'a'), null);
+  target = s.previousTarget(['a', 'b'], 'x'); // current not in history
+  assert.strictEqual(target.slug, 'b');
+  assert.deepStrictEqual(target.history, ['a']);
+
+  // storage state: newer timestamp wins, GM wins ties / no timestamps
+  const older = { phase: 'dual', verifiedAt: '2026-01-01T00:00:00Z' };
+  const newer = { phase: 'dual', cleanedAt: '2026-02-01T00:00:00Z' };
+  assert.strictEqual(s.pickStorageState(newer, older), newer);
+  assert.strictEqual(s.pickStorageState(older, newer), newer);
+  const noTsLocal = { phase: 'pending' };
+  const noTsGm = { phase: 'dual' };
+  assert.strictEqual(s.pickStorageState(noTsLocal, noTsGm), noTsGm);
+  assert.strictEqual(s.pickStorageState(null, noTsGm), noTsGm);
+  assert.strictEqual(s.pickStorageState(noTsLocal, null), noTsLocal);
+  assert.deepStrictEqual(s.pickStorageState(null, null), {});
+
+  // ZIP entry dedupe
+  const used = {};
+  assert.strictEqual(s.uniqueZipEntryName('ABC-001', used), 'images/ABC-001.jpg');
+  assert.strictEqual(s.uniqueZipEntryName('ABC-001', used), 'images/ABC-001-2.jpg');
+  assert.strictEqual(s.uniqueZipEntryName('ABC-001', used), 'images/ABC-001-3.jpg');
+  assert.strictEqual(s.uniqueZipEntryName('XYZ-9', used), 'images/XYZ-9.jpg');
+
+  // CSV formula injection
+  assert.strictEqual(s.csvEscape('=SUM(A1)'), "'=SUM(A1)");
+  assert.strictEqual(s.csvEscape('+cmd'), "'+cmd");
+  assert.strictEqual(s.csvEscape('-cmd'), "'-cmd");
+  assert.strictEqual(s.csvEscape('@cmd'), "'@cmd");
+  assert.strictEqual(s.csvEscape('normal'), 'normal');
+  assert.strictEqual(s.csvEscape(-5), '-5'); // numbers untouched
+  assert.ok(s.buildCSV([{ code: '=X', title: '@t', url: 'u' }], {})
+    .includes("'=X,'@t,u"));
+
+  // XLSX formula argument quote doubling
+  const xlsx = Buffer.from(s.buildXLSX(
+    [{ slug: 'a', code: 'A', title: 't', url: 'https://jable.tv/videos/a/?q="x"',
+       thumb: null, duration: '', views: 1, hearts: 2, order: 0 }], {}))
+    .toString('utf8');
+  assert.ok(xlsx.includes('q=&quot;&quot;x&quot;&quot;'),
+    'HYPERLINK argument quotes must be doubled');
+
+  // import validation: folders/meta/ratings value types
+  assert.strictEqual(s.validateImportData({
+    ratings: { a: 5 },
+    folders: { list: [{ id: 'f1', name: 'F' }], assign: { a: ['f1'] } },
+    meta: { a: { v: 2, tags: ['x'], actresses: [{ id: 'i', name: 'n' }] } }
+  }), null);
+  assert.ok(s.validateImportData({ ratings: { a: '5' } }));
+  assert.ok(s.validateImportData({ ratings: { a: 9 } }));
+  assert.ok(s.validateImportData({ folders: { list: [{ id: 'f1' }] } }));
+  assert.ok(s.validateImportData({ folders: { list: [{ id: 1, name: 'F' }] } }));
+  assert.ok(s.validateImportData({ folders: { assign: { a: 'f1' } } }));
+  assert.ok(s.validateImportData({ folders: { assign: { a: [1] } } }));
+  assert.ok(s.validateImportData({ meta: { a: 'x' } }));
+  assert.ok(s.validateImportData({ meta: { a: { tags: 'x' } } }));
+  assert.ok(s.validateImportData({ meta: { a: { actresses: [{ id: 1 }] } } }));
+  assert.ok(s.validateImportData({ meta: { a: { removedTags: [null] } } }));
+
+
+  // writeBoth: GM write failure must not write the local mirror
+  (function () {
+    const local = new Map();
+    const gm = new Map();
+    let failGM = false;
+    global.localStorage = {
+      getItem: k => (local.has(k) ? local.get(k) : null),
+      setItem: (k, v) => local.set(k, String(v)),
+      removeItem: k => local.delete(k)
+    };
+    global.GM_setValue = (k, v) => {
+      if (failGM && k === 'jfp_ratings_v1') throw new Error('gm fail');
+      gm.set(k, String(v));
+    };
+    global.GM_getValue = (k, d) => (gm.has(k) ? gm.get(k) : d);
+    global.GM_deleteValue = k => gm.delete(k);
+    global.GM_listValues = () => Array.from(gm.keys());
+    global.document = {
+      addEventListener: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      getElementById: () => null,
+      createElement: () => ({
+        style: {}, classList: { add: () => {} }, appendChild: () => {},
+        querySelector: () => null, setAttribute: () => {},
+        addEventListener: () => {}, remove: () => {}
+      }),
+      head: { appendChild: () => {} },
+      body: { appendChild: () => {}, style: {} }
+    };
+    global.window = { addEventListener: () => {}, innerWidth: 1280 };
+    global.location = { pathname: '/', href: '' };
+    delete require.cache[require.resolve('../jable-favourites-plus.user.js')];
+    const s2 = require('../jable-favourites-plus.user.js');
+    local.set('jfp_dataset_v1',
+      JSON.stringify({ items: [{ slug: 'a' }], complete: true }));
+    assert.strictEqual(s2.enableDualWrite().ok, true);
+    assert.strictEqual(s2.switchReadToGM().ok, true);
+    failGM = true;
+    assert.strictEqual(s2.saveJSON('jfp_ratings_v1', { a: 5 }), false);
+    assert.strictEqual(local.has('jfp_ratings_v1'), false,
+      'mirror must not be written when GM write fails');
+    assert.strictEqual(gm.has('jfp_ratings_v1'), false);
+  })();
+
+  console.log('v1.31.2 audit-fix tests passed.');
+})();
+
 // toast timers from mock tests would otherwise hold the process ~4s
 process.exit(0);
