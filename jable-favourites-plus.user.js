@@ -7,7 +7,7 @@
 // @supportURL   https://github.com/milochen0106/jable-favourites-plus/issues
 // @updateURL    https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/milochen0106/jable-favourites-plus/main/jable-favourites-plus.user.js
-// @version      1.28.2
+// @version      1.28.3
 // @description  Jable 會員收藏增強：掃描全部收藏、女優/標籤分類與稽核、搜尋篩選、五星評級、資料夾、隨機播放、hover 預覽、Excel/CSV/JSON/TXT/圖片包匯出。資料存於 Tampermonkey 儲存（GM_setValue），遷移過渡期雙寫 localStorage 鏡像、完成後清除舊副本；僅向 jable.tv 與其 CDN 發送節流後的同站請求，不處理帳密，不修改站方收藏。
 // @match        https://jable.tv/my/favourites/*
 // @match        https://jable.tv/videos/*
@@ -25,7 +25,7 @@
 (function () {
   'use strict';
   var SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script &&
-    GM_info.script.version) || '1.28.2';
+    GM_info.script.version) || '1.28.3';
 
   /* ============================================================
    * 常數與本機儲存鍵
@@ -236,6 +236,7 @@
       }
       return '<c r="' + ref + '"' + (style ? ' s="' + style + '"' : '') + '><v>' + Number(value) + '</v></c>';
     }
+    var hasImages = !!(images && images.length);
     var headers = ['番號', '縮圖', '標題', '連結', '片長', '觀看數', '愛心數', '喜愛等級', '縮圖連結'];
     var rows = [];
     rows.push('<row r="1" ht="24" customHeight="1">' + headers.map(function (h, i) {
@@ -246,22 +247,21 @@
       var rating = ratings[it.slug] || null;
       rows.push('<row r="' + r + '" ht="54" customHeight="1">' +
         inlineCell('A' + r, it.code, 3) +
-        (it.thumb
+        (it.thumb && !hasImages
           ? '<c r="B' + r + '" s="3"><f>_xlfn.IMAGE(&quot;' + xmlEscape(it.thumb) + '&quot;)</f></c>'
           : '<c r="B' + r + '" s="3"/>') +
         inlineCell('C' + r, it.title, 2) +
-        '<c r="D' + r + '" s="4"><f>HYPERLINK(&quot;' + xmlEscape(it.url) + '&quot;,&quot;開啟&quot;)</f></c>' +
+        '<c r="D' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + xmlEscape(it.url) + '&quot;,&quot;開啟&quot;)</f><v>開啟</v></c>' +
         inlineCell('E' + r, it.duration || '', 3) +
         numCell('F' + r, it.views, 5) +
         numCell('G' + r, it.hearts, 5) +
         numCell('H' + r, rating, 3) +
         (it.thumb
-          ? '<c r="I' + r + '" s="4"><f>HYPERLINK(&quot;' + xmlEscape(it.thumb) + '&quot;,&quot;圖片&quot;)</f></c>'
+          ? '<c r="I' + r + '" s="4" t="str"><f>HYPERLINK(&quot;' + xmlEscape(it.thumb) + '&quot;,&quot;圖片&quot;)</f><v>圖片</v></c>'
           : '<c r="I' + r + '" s="3"/>') +
         '</row>');
     });
     var lastRow = items.length + 1;
-    var hasImages = !!(images && images.length);
     var sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
@@ -301,7 +301,8 @@
     var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-      '<sheets><sheet name="收藏" sheetId="1" r:id="rId1"/></sheets></workbook>';
+      '<sheets><sheet name="收藏" sheetId="1" r:id="rId1"/></sheets>' +
+      '<calcPr fullCalcOnLoad="1"/></workbook>';
     var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
@@ -1478,7 +1479,7 @@
 
   /* ============================================================
    * 備份提醒與自動備份
-   * 資料只存 localStorage；偵測到新收藏或評級/資料夾/手動歸類變更
+   * 資料存本機（遷移完成後為 GM 儲存）；偵測到新收藏或評級/資料夾/手動歸類變更
    * 且尚未匯出 JSON 備份時提醒。自動備份（Chromium 系）把 JSON
    * 寫入使用者選定的檔案（File System Access，handle 存 IndexedDB）；
    * 不支援的瀏覽器退回自動下載到下載資料夾。
@@ -2266,7 +2267,7 @@
       '.jfp-btn.danger{color:#ff8f9d}',
       '.jfp-btn:disabled{opacity:.45;cursor:not-allowed}',
       '.jfp-modal-back{position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif}',
-      '.jfp-modal{background:#17171d;color:#ececf1;border:1px solid #33333d;border-radius:16px;max-width:560px;width:100%;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.6)}',
+      '.jfp-modal{background:#17171d;color:#ececf1;border:1px solid #33333d;border-radius:16px;max-width:560px;width:100%;max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.6)}',
       '.jfp-modal h2{margin:0 0 10px;font-size:18px}',
       '.jfp-modal p{margin:8px 0;color:#c6c6d0;font-size:14px;line-height:1.65}',
       '.jfp-progress{height:10px;background:#26262f;border-radius:99px;overflow:hidden;margin:14px 0 6px}',
@@ -2310,11 +2311,11 @@
       '.jfp-dd-row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:none;padding:6px 10px;cursor:pointer;font-size:13.5px;line-height:1.35;color:#ececf1;border-radius:9px;box-sizing:border-box;white-space:nowrap}' +
       '.jfp-dd-group{color:#77778a;font-size:11px;font-weight:700;letter-spacing:.08em;padding:8px 10px 3px;white-space:nowrap}' +
       '.jfp-dd-group:first-child{padding-top:4px}' +
-      '.jfp-dd-panel,.jfp-tag-list,.jfp-actress-list,.jfp-diag,.jfp-overlay,.jfp-img-status{scrollbar-width:thin;scrollbar-color:#3d3d4a transparent}' +
-      '.jfp-dd-panel::-webkit-scrollbar,.jfp-tag-list::-webkit-scrollbar,.jfp-actress-list::-webkit-scrollbar,.jfp-diag::-webkit-scrollbar,.jfp-overlay::-webkit-scrollbar,.jfp-img-status::-webkit-scrollbar{width:10px;height:10px}' +
-      '.jfp-dd-panel::-webkit-scrollbar-track,.jfp-tag-list::-webkit-scrollbar-track,.jfp-actress-list::-webkit-scrollbar-track,.jfp-diag::-webkit-scrollbar-track,.jfp-overlay::-webkit-scrollbar-track,.jfp-img-status::-webkit-scrollbar-track{background:transparent}' +
-      '.jfp-dd-panel::-webkit-scrollbar-thumb,.jfp-tag-list::-webkit-scrollbar-thumb,.jfp-actress-list::-webkit-scrollbar-thumb,.jfp-diag::-webkit-scrollbar-thumb,.jfp-overlay::-webkit-scrollbar-thumb,.jfp-img-status::-webkit-scrollbar-thumb{background:#34343f;border-radius:99px;border:2px solid transparent;background-clip:padding-box}' +
-      '.jfp-dd-panel::-webkit-scrollbar-thumb:hover,.jfp-tag-list::-webkit-scrollbar-thumb:hover,.jfp-actress-list::-webkit-scrollbar-thumb:hover,.jfp-diag::-webkit-scrollbar-thumb:hover,.jfp-overlay::-webkit-scrollbar-thumb:hover,.jfp-img-status::-webkit-scrollbar-thumb:hover{background:#4a4a5a;border:2px solid transparent;background-clip:padding-box}',
+      '.jfp-dd-panel,.jfp-tag-list,.jfp-actress-list,.jfp-diag,.jfp-overlay,.jfp-img-status,.jfp-modal{scrollbar-width:thin;scrollbar-color:#3d3d4a transparent}' +
+      '.jfp-dd-panel::-webkit-scrollbar,.jfp-tag-list::-webkit-scrollbar,.jfp-actress-list::-webkit-scrollbar,.jfp-diag::-webkit-scrollbar,.jfp-overlay::-webkit-scrollbar,.jfp-img-status::-webkit-scrollbar,.jfp-modal::-webkit-scrollbar{width:10px;height:10px}' +
+      '.jfp-dd-panel::-webkit-scrollbar-track,.jfp-tag-list::-webkit-scrollbar-track,.jfp-actress-list::-webkit-scrollbar-track,.jfp-diag::-webkit-scrollbar-track,.jfp-overlay::-webkit-scrollbar-track,.jfp-img-status::-webkit-scrollbar-track,.jfp-modal::-webkit-scrollbar-track{background:transparent}' +
+      '.jfp-dd-panel::-webkit-scrollbar-thumb,.jfp-tag-list::-webkit-scrollbar-thumb,.jfp-actress-list::-webkit-scrollbar-thumb,.jfp-diag::-webkit-scrollbar-thumb,.jfp-overlay::-webkit-scrollbar-thumb,.jfp-img-status::-webkit-scrollbar-thumb,.jfp-modal::-webkit-scrollbar-thumb{background:#34343f;border-radius:99px;border:2px solid transparent;background-clip:padding-box}' +
+      '.jfp-dd-panel::-webkit-scrollbar-thumb:hover,.jfp-tag-list::-webkit-scrollbar-thumb:hover,.jfp-actress-list::-webkit-scrollbar-thumb:hover,.jfp-diag::-webkit-scrollbar-thumb:hover,.jfp-overlay::-webkit-scrollbar-thumb:hover,.jfp-img-status::-webkit-scrollbar-thumb:hover,.jfp-modal::-webkit-scrollbar-thumb:hover{background:#4a4a5a;border:2px solid transparent;background-clip:padding-box}',
       '.jfp-dd-row:hover{background:#23232d}',
       '.jfp-dd-row.selected{background:#2d2d3a;color:#fff;font-weight:600}',
       '.jfp-dd-row.danger{color:#ff8f9d}',
@@ -5241,6 +5242,12 @@
       updateTagCounts();
       resetAndRender();
     }
+    function syncPanelAria() {
+      overlay.querySelector('.jfp-tag-btn').setAttribute('aria-expanded',
+        overlay.querySelector('.jfp-tag-panel').style.display === 'block' ? 'true' : 'false');
+      overlay.querySelector('.jfp-actress-btn').setAttribute('aria-expanded',
+        overlay.querySelector('.jfp-actress-panel').style.display === 'block' ? 'true' : 'false');
+    }
     function onDocClick(ev) {
       if (!ev.target.closest || !ev.target.closest('.jfp-tag-wrap')) {
         overlay.querySelector('.jfp-tag-panel').style.display = 'none';
@@ -5248,6 +5255,7 @@
       if (!ev.target.closest || !ev.target.closest('.jfp-actress-wrap')) {
         overlay.querySelector('.jfp-actress-panel').style.display = 'none';
       }
+      syncPanelAria();
     }
     refreshFilterOptions();
     ['.jfp-rating-filter', '.jfp-sort', '.jfp-dur-filter', '.jfp-cols',
@@ -5255,10 +5263,15 @@
       enhanceSelect(overlay.querySelector(sel));
     });
     folderDropdown = enhanceSelect(overlay.querySelector('.jfp-folder-filter'));
+    overlay.querySelector('.jfp-tag-btn').setAttribute('aria-haspopup', 'true');
+    overlay.querySelector('.jfp-tag-btn').setAttribute('aria-expanded', 'false');
+    overlay.querySelector('.jfp-actress-btn').setAttribute('aria-haspopup', 'true');
+    overlay.querySelector('.jfp-actress-btn').setAttribute('aria-expanded', 'false');
     overlay.querySelector('.jfp-tag-btn').addEventListener('click', function () {
       var panel = overlay.querySelector('.jfp-tag-panel');
       panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
       overlay.querySelector('.jfp-actress-panel').style.display = 'none';
+      syncPanelAria();
       if (panel.style.display === 'block') {
         adjustPanelInViewport(panel);
         overlay.querySelector('.jfp-tag-search').focus();
@@ -5302,6 +5315,7 @@
       panel.style.display = opening ? 'block' : 'none';
       if (opening) adjustPanelInViewport(panel);
       overlay.querySelector('.jfp-tag-panel').style.display = 'none';
+      syncPanelAria();
       if (opening) {
         var search = overlay.querySelector('.jfp-actress-search');
         search.value = '';
@@ -5716,7 +5730,7 @@
       var ratingCount = Object.keys(getRatings()).length;
       if (!confirm('第一次確認：將清除本機資料（收藏快取 ' + itemCount +
         ' 部、喜愛等級 ' + ratingCount + ' 筆、資料夾、女優/標籤資料、隨機佇列）。\n' +
-        'localStorage 與 GM 鏡像兩邊都會清除。站方收藏不受影響；未匯出的喜愛等級與手動歸類將無法復原。')) return;
+        'GM 儲存與 localStorage 副本都會清除，自動備份檔案連結一併移除。站方收藏不受影響；未匯出的喜愛等級與手動歸類將無法復原。')) return;
       var typed = prompt('第二次確認：這是不可復原的操作。\n請輸入「清除」兩個字後按確定，才會真的刪除。');
       if (typed !== '清除') {
         toast('已取消清除，本機資料未更動。');
@@ -5731,6 +5745,9 @@
       });
       jsonCache = {};
       modelNameCache = null;
+      try {
+        if (pageWindow().indexedDB) pageWindow().indexedDB.deleteDatabase('jfp-backup');
+      } catch (e) {}
       refreshToolbar();
       alert('本機資料已清除。');
     }

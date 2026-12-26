@@ -459,5 +459,23 @@ console.log('Storage migration tests passed.');
   console.log('durationSec roundtrip tests passed.');
 })();
 
+// --- XLSX hyperlink cached values; embedded images drop IMAGE formula ---
+(function () {
+  delete require.cache[require.resolve('../jable-favourites-plus.user.js')];
+  const s = require('../jable-favourites-plus.user.js');
+  const items = [{ slug: 'abc-001', code: 'ABC-001', title: 't',
+    url: 'https://jable.tv/videos/abc-001/', thumb: 'https://assets-cdn.jable.tv/x.jpg',
+    duration: '1:00:00', views: 1, hearts: 2, order: 0 }];
+  const plain = Buffer.from(s.buildXLSX(items, {})).toString('utf8');
+  assert.ok(plain.includes('<v>開啟</v>')); // cached hyperlink text
+  assert.ok(plain.includes('<v>圖片</v>'));
+  assert.ok(plain.includes('_xlfn.IMAGE')); // no embedded images -> IMAGE formula kept
+  assert.ok(plain.includes('fullCalcOnLoad'));
+  const withImg = Buffer.from(s.buildXLSX(items, {},
+    [{ slug: 'abc-001', data: new Uint8Array([0xff, 0xd8, 0xff]) }])).toString('latin1');
+  assert.ok(!withImg.includes('_xlfn.IMAGE')); // embedded drawing replaces formula
+  console.log('XLSX hyperlink/image tests passed.');
+})();
+
 // toast timers from mock tests would otherwise hold the process ~4s
 process.exit(0);
