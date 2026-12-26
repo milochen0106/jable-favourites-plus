@@ -35,7 +35,7 @@ Adds the collection-management features Jable doesn't have: **full favourites sc
 ## Installation
 
 1. Install Tampermonkey (Chrome / Edge / Firefox / Vivaldi all work).
-2. Open `jable-favourites-plus.user.js` attached to the latest [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest); Tampermonkey will prompt to install. Or open the raw link of the same file in this repo, or install from [Greasy Fork](https://sleazyfork.org/zh-TW/scripts/613039) (auto-synced updates).
+2. Open `jable-favourites-plus.user.js` attached to the latest [Release](https://github.com/milochen0106/jable-favourites-plus/releases/latest); Tampermonkey will prompt to install. Or open the raw link of the same file in this repo, or install from [Greasy Fork](https://greasyfork.org/zh-TW/scripts/613039) or [Sleazy Fork](https://sleazyfork.org/zh-TW/scripts/613039) (visible to guests) (auto-synced updates).
 3. Log in to Jable and open your favourites page; a "收藏增強" (Favourites Plus) toolbar at the bottom means it worked.
 4. Run "掃描全部收藏並匯出" (scan all favourites and export) first, then export a JSON backup right away.
 5. Upgrading from an older version shows the three-phase storage migration dialogs in order; export a JSON backup and confirm as instructed, or postpone and start later from "Tools → Storage diagnostics".
